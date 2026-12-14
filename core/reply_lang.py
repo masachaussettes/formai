@@ -29,7 +29,7 @@ INLINE_RE = re.compile(r"`[^`\n]*`")
 
 def is_real_user(entry):
     """ツールの結果ではない、ユーザーの発言か。"""
-    if entry.get("type") != "user":
+    if entry.get("type") != "user" or entry.get("isMeta"):  # isMeta はスキル本文などの注入
         return False
     content = (entry.get("message") or {}).get("content")
     if isinstance(content, str):

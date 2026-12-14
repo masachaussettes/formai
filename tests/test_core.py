@@ -58,6 +58,17 @@ def main():
 
         p = run("precompact.py", proj, json.dumps({"transcript_path": en, "trigger": "manual"}))
         assert p.startswith("saved: .claude/memories/session-log/")
+        # スキル本文（isMeta）はユーザー発言として保存しない。Stop フックも本文を区切りにしない
+        meta = Path(d) / "meta.jsonl"
+        rows = [{"type": "user", "message": {"content": "本当の質問"}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "This English part comes before the skill body and must still be judged."}]}},
+                {"type": "user", "isMeta": True, "message": {"content": [{"type": "text", "text": "Base directory for this skill: X\n# /handoff"}]}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}]
+        meta.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+        p = run("precompact.py", proj, json.dumps({"transcript_path": str(meta)}))
+        log = (proj / ".claude/memories/session-log" / p.split()[1].split("/")[-1]).read_text(encoding="utf-8")
+        assert "本当の質問" in log and "Base directory for this skill" not in log
+        assert json.loads(run("reply_lang.py", proj, json.dumps({"transcript_path": str(meta)})))["decision"] == "block"
 
         (proj / "AGENTS.md").write_text("# mine\n", encoding="utf-8")
         out = run("init_project.py", proj)

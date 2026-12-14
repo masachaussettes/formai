@@ -52,6 +52,9 @@ def read_transcript(path):
                 t = text_of(msg.get("content")).strip()
                 if not t or t.startswith("<"):  # system-reminder 等は除く
                     continue
+                # isMeta: スキル本文・フックの差し戻し等の注入。ほかのセッションからの連絡だけは残す
+                if e.get("isMeta") and not t.startswith("Another Claude session sent a message"):
+                    continue
                 if e.get("type") == "user":
                     users.append(t)
                 elif e.get("type") == "assistant":
