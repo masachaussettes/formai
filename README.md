@@ -11,7 +11,7 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 ## 入れ方（Claude Code）
 
 ```
-/plugin marketplace add masachaussettes/memops
+/plugin marketplace add masachaussettes/formai
 /plugin install memops@memops
 ```
 
@@ -35,7 +35,7 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 ## 入れ方（Codex）
 
 ```
-git clone https://github.com/masachaussettes/memops.git
+git clone https://github.com/masachaussettes/formai.git memops
 python memops/codex/install.py            # ~/.agents/skills/ に入れる
 python memops/codex/install.py <repo>     # そのリポジトリの .agents/skills/ にだけ入れる
 ```

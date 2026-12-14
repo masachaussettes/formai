@@ -4,5 +4,5 @@
   "description": "In-repo second-brain memory, session handoff, task gates (D/A/E/R) and role-separated agents, shared between Claude Code and Codex.",
   "author": { "name": "Masayuki KOBAYASHI" },
   "license": "MIT",
-  "repository": "https://github.com/masachaussettes/memops"
+  "repository": "https://github.com/masachaussettes/formai"
 }
