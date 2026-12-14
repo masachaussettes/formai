@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>{{tNN-名前}}</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #ddd; background: #1b1b1b; } th, td { border-color: #444; } }
+  table { border-collapse: collapse; } th, td { border: 1px solid #ccc; padding: .4rem .7rem; text-align: left; }
+  td.g { text-align: center; } .note { font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>{{tNN-名前}}</h1>
+<p>状態の正本は、このファイルのチェックボックスの <code>checked</code> 属性。
+D=spec-drafted、A=spec-approved（ユーザーの明示の回答があるときだけ）、E=execution-complete、R=result-reviewed（人間が確かめた後だけ）。<br>
+ブラウザーで変えた状態は保存されない。変えたら「書き出す」で保存し、このファイルと置き換える。</p>
+<p>更新: <span id="updated">{{YYYY-MM-DD HH:MM}}</span></p>
+<table>
+  <thead><tr><th>サブタスク</th><th>D</th><th>A</th><th>E</th><th>R</th><th>注記</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><a href="s01-example/spec.md">s01-example</a></td>
+      <td class="g"><input type="checkbox" aria-label="s01 D"></td>
+      <td class="g"><input type="checkbox" aria-label="s01 A"></td>
+      <td class="g"><input type="checkbox" aria-label="s01 E"></td>
+      <td class="g"><input type="checkbox" aria-label="s01 R"></td>
+      <td class="note"></td>
+    </tr>
+  </tbody>
+</table>
+<p><button id="export" type="button">書き出す</button></p>
+<script>
+// Persist checkbox state into attributes, then download the page as index.html.
+document.getElementById('export').addEventListener('click', () => {
+  document.querySelectorAll('input[type=checkbox]').forEach(c => c.toggleAttribute('checked', c.checked));
+  document.getElementById('updated').textContent = new Date().toLocaleString('ja-JP');
+  const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'index.html'; a.click();
+});
+</script>
+</body>
+</html>

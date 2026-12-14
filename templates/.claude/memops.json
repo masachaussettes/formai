@@ -1,0 +1,6 @@
+{
+  "reply_lang_guard": false,
+  "reply_lang": "ja",
+  "recall_max_items": 12,
+  "sleep_suggest_after_logs": 3
+}

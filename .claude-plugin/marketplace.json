@@ -1,0 +1,7 @@
+{
+  "name": "memops",
+  "owner": { "name": "masachaussettes" },
+  "plugins": [
+    { "name": "memops", "source": "./", "description": "In-repo second-brain memory and agent operating rules for Claude Code and Codex." }
+  ]
+}

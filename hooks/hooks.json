@@ -1,0 +1,17 @@
+{
+  "description": "memops: second-brain memory hooks (save on compact, restore on start, recall by topic, optional reply-language guard)",
+  "hooks": {
+    "PreCompact": [
+      { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" precompact.py", "timeout": 60 } ] }
+    ],
+    "SessionStart": [
+      { "matcher": "startup|compact|resume", "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" session_start.py", "timeout": 60 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" recall.py", "timeout": 15 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" reply_lang.py", "timeout": 15 } ] }
+    ]
+  }
+}
