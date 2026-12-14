@@ -1,6 +1,7 @@
 """memops core の自己テスト（標準ライブラリのみ）。  python tests/test_core.py"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,26 @@ def transcript(d, reply):
     return str(p)
 
 
+def runner_without_python(proj, empty):
+    """PATH を空にして run.sh（Windows では run.cmd も）を起動し、session_start.py の出力を返す。"""
+    env = {k: v for k, v in os.environ.items() if k.upper() not in ("PATH", "PATHEXT")}
+    env.update(PATH=str(empty), CLAUDE_PROJECT_DIR=str(proj))
+    outs = []
+    sh = shutil.which("sh")
+    if sh:
+        r = subprocess.run([sh, str(CORE / "run.sh"), "session_start.py"], input="{}", env=env,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert r.returncode == 0, r.stderr
+        outs.append(r.stdout)
+    if os.name == "nt":
+        cmd = os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe")
+        r = subprocess.run([cmd, "/c", str(CORE / "run.cmd"), "session_start.py"], input="{}", env=env,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        outs.append(r.stdout)
+    return outs
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -34,6 +55,10 @@ def main():
         assert run("recall.py", proj, '{"prompt":"example"}') == ""
         run("precompact.py", proj, "{}")
         assert not (proj / ".claude").exists()
+        empty = Path(d) / "empty-path"
+        empty.mkdir()
+        # Python が無くても、memops を使っていないプロジェクトでは何も出さない
+        assert all(o == "" for o in runner_without_python(proj, empty))
 
         out = run("init_project.py", proj)
         assert (proj / "AGENTS.md").exists() and (proj / "CLAUDE.md").read_text(encoding="utf-8").strip() == "@AGENTS.md"
@@ -41,6 +66,9 @@ def main():
         run("build_index.py", proj)
         assert "feedback-example" in (proj / ".claude/memories/MEMORY.md").read_text(encoding="utf-8")
 
+        # Python が無いと、memops を使うプロジェクトでは SessionStart が文脈へ知らせる
+        for o in runner_without_python(proj, empty):
+            assert "Python 3.7" in o and ".claude/memories" in o
         s = run("session_start.py", proj, '{"source":"startup"}')
         assert "既知の事実" in s and "作業中のメモ" in s
         c = run("session_start.py", proj, '{"source":"clear"}')  # /clear の後は facts.md だけ

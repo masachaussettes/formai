@@ -9,6 +9,9 @@ description: memops の雛形（AGENTS.md・CLAUDE.md・CONSTRAINTS.md・.claude
 Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、PowerShell では `& "<Base directory>\..\..\core\run.cmd" <script.py> [引数]`。以下では `RUN <script.py>` と書く。
 
 ## 手順
+0. 前提を確かめる: `python --version`（または `python3` / `py -3`）が 3.7 以上か、`git --version` が通るか。
+   - Python が無い・古い: フックが何もせずに終わり、記憶が復元されない。https://www.python.org/ から 3.7 以上を入れ、Claude Code を再起動するよう伝えて止める。
+   - git が無い: 動作は続くが、session-log に git の状態が残らず、ルートの判定が今のフォルダ頼みになる。https://git-scm.com/ から入れるよう勧める（入れるかはユーザーが決める）。
 1. プロジェクトのルートを確かめる（`git rev-parse --show-toplevel`）。git でなければユーザーに確かめる。
 2. 既存の `.claude/settings.json` に PreCompact・SessionStart・UserPromptSubmit・Stop のフックで別のメモリーの仕組みが登録されていないか見る。あれば、二重に動くことをユーザーに伝え、外すかどうかを聞く（勝手に外さない）。
 3. `RUN init_project.py` を実行する。

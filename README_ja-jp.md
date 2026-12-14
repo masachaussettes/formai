@@ -15,6 +15,7 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 ## 前提
 
 - Python 3.7 以上（標準ライブラリのみ）と git。
+  - Python が無いとフックは何もしない。memops を使うプロジェクトでは、SessionStart フックが「記憶を復元できなかった」と Claude に知らせるので、Claude からユーザーに伝わる。git が無くても動くが、session-log に git の状態が残らない。
 - Windows では Git Bash（Claude Code はフックを Git Bash で動かす。`core/run.sh` が `python3` → `python` → `py -3` の順に Python を探す）。
 - Claude Code と Codex のどちらか、または両方。
 
