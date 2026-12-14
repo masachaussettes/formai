@@ -15,6 +15,7 @@ The skills, templates and agent reports are written in Japanese (user-facing tex
 ## Requirements
 
 - Python 3.7+ (standard library only) and git.
+  - Without Python, the hooks do nothing; in a project that uses memops, the SessionStart hook tells Claude that the memories were not restored, so Claude can tell you. Without git, everything still works, but session-logs carry no git state.
 - On Windows, Git Bash (Claude Code runs hooks in Git Bash; `core/run.sh` looks for `python3` → `python` → `py -3`).
 - Claude Code, Codex, or both.
 
