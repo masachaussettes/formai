@@ -16,7 +16,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 2. 既存の `.claude/settings.json` に PreCompact・SessionStart・UserPromptSubmit・Stop のフックで別のメモリーの仕組みが登録されていないか見る。あれば、二重に動くことをユーザーに伝え、外すかどうかを聞く（勝手に外さない）。
 3. `RUN init_project.py` を実行する。
 4. 出力を見てユーザーに伝える:
-   - 「末尾に memops の部分を足した」ファイル: 元の内容は先頭に残り、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分が入った。元のファイルは `.arcv/<日時>/` に退避した（git 管理外）。足した部分が既存のルールと食い違っていないか確かめ、食い違いがあればユーザーに聞く。次回の実行では区切りの中だけが入れ替わるので、区切りの中は手で書き換えない（手で書くなら区切りの外に）。
+   - 「末尾に memops の部分を足した」ファイル: 元の内容は先頭に残り、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分が入った。元のファイルは `.arcv/<日時>/` に退避した（git 管理外）。足した部分が既存のルールと食い違っていないか確かめ、食い違いがあればユーザーに聞く。区切りの中の `{{...}}` の欄は埋めてよい（次回の実行でも区切りの中は書き換えず、雛形と違えば .memops-new を横に置く）。
    - 「.memops-new を横に置いた」ファイル（JSON・HTML・MEMORY.md・記憶の事項や例・タスクの雛形）: 既存のファイルと見比べた差分の要点を示し、取り込むかを聞く。取り込み終えたら .memops-new は消す。
 5. AGENTS.md の `{{...}}` の欄を、ユーザーに聞きながら埋める（推測で埋めない）。
 6. 最後に伝える:

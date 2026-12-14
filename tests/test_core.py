@@ -77,12 +77,39 @@ def check_init_merge(proj):
     assert "末尾に memops の部分を足した 0 件" in out, out
     assert (proj / "AGENTS.md").read_text(encoding="utf-8") == a
     assert len([p for p in (proj / ".arcv").iterdir() if p.is_dir()]) == 1
-    # 区切りの中を書き換えられていたら、中だけを入れ替える（外側は残す）
-    (proj / "AGENTS.md").write_text(a.replace("<!-- memops:end -->", "古い\n<!-- memops:end -->") + "後ろの追記\n",
-                                    encoding="utf-8")
-    run("init_project.py", proj)
-    b = (proj / "AGENTS.md").read_text(encoding="utf-8")
-    assert b == a + "後ろの追記\n" and b.count("<!-- memops:start -->") == 1
+    # 区切りの中を書き換えていたら（欄を埋めた等）、触らずに .memops-new を横に置く
+    filled = a.replace("<!-- memops:end -->", "埋めた値\n<!-- memops:end -->")
+    (proj / "AGENTS.md").write_text(filled, encoding="utf-8")
+    out = run("init_project.py", proj)
+    assert (proj / "AGENTS.md").read_text(encoding="utf-8") == filled
+    assert (proj / "AGENTS.md.memops-new").exists() and "末尾に memops の部分を足した 0 件" in out
+    assert len([p for p in (proj / ".arcv").iterdir() if p.is_dir()]) == 1
+
+
+def check_init_rerun(base):
+    """新規に入れて欄を埋めたあと、または以前の版（区切りなし）で入れたあとの再実行。"""
+    fresh = base / "fresh"
+    fresh.mkdir()
+    run("init_project.py", fresh)
+    c = (fresh / "CLAUDE.md").read_text(encoding="utf-8")
+    assert c == "<!-- memops:start -->\n@AGENTS.md\n<!-- memops:end -->\n"
+    a = (fresh / "AGENTS.md").read_text(encoding="utf-8")
+    assert a.startswith("<!-- memops:start -->\n") and "{{" in a
+    (fresh / "AGENTS.md").write_text(a.replace("{{", "（埋めた）", 1), encoding="utf-8")
+    out = run("init_project.py", fresh)
+    assert "末尾に memops の部分を足した 0 件" in out, out
+    assert (fresh / "AGENTS.md").read_text(encoding="utf-8").count("<!-- memops:start -->") == 1
+    assert (fresh / "AGENTS.md.memops-new").exists() and not (fresh / ".arcv").exists()
+    # 以前の版: 区切りなしで雛形が入り、欄が埋められている
+    legacy = base / "legacy"
+    legacy.mkdir()
+    tmpl = (CORE.parent / "templates/AGENTS.md").read_text(encoding="utf-8")
+    (legacy / "AGENTS.md").write_text(tmpl.replace("{{", "（埋めた）", 1), encoding="utf-8")
+    (legacy / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    out = run("init_project.py", legacy)
+    assert "末尾に memops の部分を足した 0 件" in out, out
+    assert "<!-- memops:start -->" not in (legacy / "AGENTS.md").read_text(encoding="utf-8")
+    assert (legacy / "AGENTS.md.memops-new").exists() and not (legacy / "CLAUDE.md.memops-new").exists()
 
 
 def main():
@@ -100,7 +127,7 @@ def main():
         assert all(o == "" for o in runner_without_python(proj, empty))
 
         out = run("init_project.py", proj)
-        assert (proj / "AGENTS.md").exists() and (proj / "CLAUDE.md").read_text(encoding="utf-8").strip() == "@AGENTS.md"
+        assert (proj / "AGENTS.md").exists() and "@AGENTS.md" in (proj / "CLAUDE.md").read_text(encoding="utf-8")
         assert "問題 0 件" in run("build_index.py", proj, "", "--check")
         run("build_index.py", proj)
         assert "feedback-example" in (proj / ".claude/memories/MEMORY.md").read_text(encoding="utf-8")
@@ -141,6 +168,7 @@ def main():
         assert json.loads(run("reply_lang.py", proj, json.dumps({"transcript_path": str(meta)})))["decision"] == "block"
 
         check_init_merge(Path(d) / "mid")
+        check_init_rerun(Path(d))
     print("OK: all memops core checks passed")
 
 

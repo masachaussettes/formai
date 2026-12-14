@@ -73,7 +73,7 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 | `tasks/` | タスクの雛形（`_template/`） |
 
 既にあるファイルは上書きしない。
-- `AGENTS.md`・`CLAUDE.md`・`CONSTRAINTS.md`・`tasks/README.md`・`.claude/memories/.gitignore` は、元の内容を残し、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分を足す。変える前に、元のファイルを `.arcv/<日時>/` に退避する（git 管理外）。もう一度実行すると区切りの中だけが入れ替わるので、自分の文は区切りの外に書く。
+- `AGENTS.md`・`CLAUDE.md`・`CONSTRAINTS.md`・`tasks/README.md`・`.claude/memories/.gitignore` は、元の内容を残し、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分を足す。変える前に、元のファイルを `.arcv/<日時>/` に退避する（git 管理外）。新しく作るときも区切りで囲む。区切りの中の `{{...}}` の欄は埋めてよい。もう一度実行しても区切りの中は書き換えず、雛形と違えば横に `*.memops-new` を置く。
 - それ以外（JSON・HTML・`MEMORY.md`・記憶の事項や例・タスクの雛形）は触らず、横に `*.memops-new` を置く。見比べて取り込む。
 
 続けて:
@@ -129,7 +129,7 @@ claude plugin marketplace update memops
 claude plugin update memops@memops
 ```
 
-Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、区切りの中の memops の部分が新しくなり（元は `.arcv/` に退避）、そのほかの変わったファイルは `*.memops-new` として横に置かれる。
+Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる（区切りの中も書き換えない）。
 
 ### 7. 外す
 

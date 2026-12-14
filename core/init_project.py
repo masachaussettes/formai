@@ -3,11 +3,15 @@
   run init_project.py [プロジェクトのフォルダ]   # 省略時は CLAUDE_PROJECT_DIR → git のルート → 今のフォルダ
 
 - 無いファイルは作る。中身が同じなら何もしない。
-- 既にあって中身が違うファイル:
-  - 末尾に足しても壊れないもの（MARKED）は、元の内容を先頭に残し、末尾に
-    memops の部分を区切り付きで足す。変える前に .arcv/<日時>/ へ退避する（git 管理外）。
-    2 回目以降は区切りの中だけを入れ替える。雛形の中身が既に含まれていれば何もしない。
-  - それ以外（JSON・HTML・記憶の事項・例・タスクの雛形）は、横に `<名前>.memops-new` を置く。
+- 末尾に足しても壊れないもの（MARKED）:
+  - 無ければ、区切りで囲んで作る。
+  - 区切りが無く、memops の雛形もまだ入っていなければ、.arcv/<日時>/ へ退避して
+    （git 管理外）、元の内容を先頭に残したまま末尾に区切り付きで足す。
+  - 区切りがあって中が雛形と同じ、または雛形がそのまま含まれていれば、何もしない。
+  - 区切りの中が書き換えられている（欄を埋めた・雛形が新しくなった）か、区切りは無いが
+    memops の雛形が入っている（以前の版で導入した）なら、触らずに .memops-new を横に置く。
+    区切りの中も自動では入れ替えない（利用者が埋めた値を消さないため）。
+- それ以外（JSON・HTML・記憶の事項・例・タスクの雛形）は、既にあって中身が違えば .memops-new を横に置く。
 """
 import shutil
 import sys
@@ -31,21 +35,30 @@ MARKED = {
 }
 
 
-def merged(text, tmpl, marks):
-    """既存の text に memops の部分を足した結果。足す必要がなければ None。"""
-    nl = "\r\n" if "\r\n" in text else "\n"
-    body = tmpl.replace("\r\n", "\n").strip("\n")
+def body_of(tmpl):
+    return tmpl.replace("\r\n", "\n").strip("\n")
+
+
+def block(body, marks, nl="\n"):
+    return nl.join([marks[0], *body.split("\n"), marks[1]])
+
+
+def classify(text, tmpl, marks):
+    """既存の text への扱い: ("same", None) / ("stage", None) / ("append", 新しい中身)。"""
+    body = body_of(tmpl)
+    flat = text.replace("\r\n", "\n")
     start, end = marks
-    block = nl.join([start, *body.split("\n"), end])
-    i = text.find(start)
-    j = text.find(end, i + len(start)) if i >= 0 else -1
-    if i >= 0 and j >= 0:  # 区切りがあれば、中だけを入れ替える
-        out = text[:i] + block + text[j + len(end):]
-    elif body in text.replace("\r\n", "\n"):  # 区切りは無いが、雛形の中身は既にある
-        return None
-    else:
-        out = text.rstrip("\r\n") + nl + nl + block + nl
-    return None if out == text else out
+    i = flat.find(start)
+    j = flat.find(end, i + len(start)) if i >= 0 else -1
+    if i >= 0 and j >= 0:  # 区切りがある: 中が雛形と同じなら何もしない。違えば触らない
+        return ("same", None) if flat[i + len(start):j].strip("\n") == body else ("stage", None)
+    if body in flat:
+        return "same", None
+    head = next((l for l in body.split("\n") if l.strip()), "")
+    if head and head in flat:  # 区切りは無いが memops の雛形が入っている（以前の版で導入）
+        return "stage", None
+    nl = "\r\n" if "\r\n" in text else "\n"
+    return "append", text.rstrip("\r\n") + nl + nl + block(body, marks, nl) + nl
 
 
 def archive(target, rel, stamp):
@@ -67,29 +80,33 @@ def deploy(target, stamp=None):
             continue
         rel = src.relative_to(TEMPLATES)
         dst = target / rel
+        marks = MARKED.get(rel.as_posix())
         if not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            if marks:  # 区切りで囲んで作る（次回、書き換えられたかを見分けるため）
+                dst.write_bytes((block(body_of(src.read_text(encoding="utf-8")), marks) + "\n").encode("utf-8"))
+            else:
+                shutil.copy2(src, dst)
             created.append(rel)
             continue
         if dst.read_bytes() == src.read_bytes():
             same.append(rel)
             continue
-        marks = MARKED.get(rel.as_posix())
         if marks:
             try:
                 text = dst.read_bytes().decode("utf-8")
             except UnicodeDecodeError:
                 marks = None  # 読めない文字コードは触らずに横に置く
         if marks:
-            out = merged(text, src.read_text(encoding="utf-8"), marks)
-            if out is None:
+            kind, out = classify(text, src.read_text(encoding="utf-8"), marks)
+            if kind == "same":
                 same.append(rel)
-            else:
+                continue
+            if kind == "append":
                 archive(target, rel, stamp)
                 dst.write_bytes(out.encode("utf-8"))
                 appended.append(rel)
-            continue
+                continue
         new = dst.with_name(dst.name + ".memops-new")
         shutil.copy2(src, new)
         staged.append(rel)

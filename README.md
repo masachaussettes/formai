@@ -73,7 +73,7 @@ Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/in
 | `tasks/` | Task templates (`_template/`) |
 
 Existing files are never overwritten:
-- `AGENTS.md`, `CLAUDE.md`, `CONSTRAINTS.md`, `tasks/README.md` and `.claude/memories/.gitignore` keep their content; the memops part is appended at the end between `<!-- memops:start -->` and `<!-- memops:end -->` (`# memops:start` / `# memops:end` in `.gitignore`). The original is first copied to `.arcv/<date-time>/` (not tracked by git). Running again replaces only what is between the markers, so write your own text outside them.
+- `AGENTS.md`, `CLAUDE.md`, `CONSTRAINTS.md`, `tasks/README.md` and `.claude/memories/.gitignore` keep their content; the memops part is appended at the end between `<!-- memops:start -->` and `<!-- memops:end -->` (`# memops:start` / `# memops:end` in `.gitignore`). The original is first copied to `.arcv/<date-time>/` (not tracked by git). New copies of these files are created with the markers too. You may fill in the `{{...}}` fields inside the markers: running again never rewrites the marked part; if it differs from the template, a `*.memops-new` copy is placed next to the file instead.
 - Other files (JSON, HTML, `MEMORY.md`, memory items and examples, task templates) are left alone and a `*.memops-new` copy is placed next to them for you to compare and merge.
 
 Then:
@@ -129,7 +129,7 @@ claude plugin marketplace update memops
 claude plugin update memops@memops
 ```
 
-For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again: the memops part between the markers is refreshed (the original is archived in `.arcv/`), and other changed files appear as `*.memops-new` next to yours.
+For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again and changed files appear as `*.memops-new` next to yours (the marked part is not rewritten either).
 
 ### 7. Uninstall
 
