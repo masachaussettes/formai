@@ -14,7 +14,7 @@
 <h1>{{tNN-名前}}</h1>
 <p>状態の正本は、このファイルのチェックボックスの <code>checked</code> 属性。
 D=spec-drafted、A=spec-approved（ユーザーの明示の回答があるときだけ）、E=execution-complete、R=result-reviewed（人間が確かめた後だけ）。<br>
-ブラウザーで変えた状態は保存されない。変えたら「書き出す」で保存し、このファイルと置き換える。</p>
+ブラウザーで変えた状態は保存されない。変えたら「書き出す」で保存し、このファイルと置き換える。状態を変えた行は、書き出すときに注記を聞き直す。</p>
 <p>更新: <span id="updated">{{YYYY-MM-DD HH:MM}}</span></p>
 <table>
   <thead><tr><th>サブタスク</th><th>D</th><th>A</th><th>E</th><th>R</th><th>注記</th></tr></thead>
@@ -32,7 +32,19 @@ D=spec-drafted、A=spec-approved（ユーザーの明示の回答があるとき
 <p><button id="export" type="button">書き出す</button></p>
 <script>
 // Persist checkbox state into attributes, then download the page as index.html.
+// State, timestamp and note must change together: re-ask the note of every row whose gates changed.
 document.getElementById('export').addEventListener('click', () => {
+  const notes = [];
+  for (const row of document.querySelectorAll('tbody tr')) {
+    const boxes = [...row.querySelectorAll('input[type=checkbox]')];
+    if (!boxes.some(c => c.checked !== c.hasAttribute('checked'))) continue;
+    const cell = row.querySelector('td.note');
+    const name = row.querySelector('td').textContent.trim();
+    const note = prompt(`${name} の状態を変えました。注記を更新してください（キャンセルで書き出しを中止）`, cell.textContent);
+    if (note === null) return;
+    notes.push([cell, note]);
+  }
+  notes.forEach(([cell, note]) => { cell.textContent = note; });
   document.querySelectorAll('input[type=checkbox]').forEach(c => c.toggleAttribute('checked', c.checked));
   document.getElementById('updated').textContent = new Date().toLocaleString('ja-JP');
   const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html' });
