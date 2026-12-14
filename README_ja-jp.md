@@ -127,7 +127,6 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 | `reply_lang` | `"ja"` | 返答の言語（今は ja だけ） |
 | `recall_max_items` | `12` | 1 回の想起で差し込む事項の上限 |
 | `sleep_suggest_after_logs` | `3` | 未整理の session-log がこの数以上で `/sleep` を勧める |
-| `clear_output` | `"json"` | `/clear` の後に facts.md を返す形式。`"json"`（`additionalContext`）か `"text"`（素の標準出力。検証用） |
 
 ## 中身
 
