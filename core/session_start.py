@@ -2,8 +2,9 @@
 
 startup: facts.md・now.md・索引だけ（軽量）。
 clear: 見出しと facts.md だけ（/clear の意図どおり、会話の文脈は戻さない）。
-       clear のときだけ JSON（hookSpecificOutput.additionalContext）で返す
+       clear のときは既定で JSON（hookSpecificOutput.additionalContext）で返す
        （素の標準出力が /clear の後に文脈へ入らなかったため）。
+       memops.json の clear_output を "text" にすると素の標準出力になる（検証用）。
 compact / resume / --takeover: 加えて最新の handover と session-log。
 未整理の session-log が設定値（既定 3）件以上なら /sleep を促す。
 
@@ -59,6 +60,9 @@ def main():
     if source == "clear":
         parts += ["/clear の直後です。会話の文脈は引き継がず、既知の事実だけを踏まえること。"]
         sys.stdout.reconfigure(encoding="utf-8")
+        if config()["clear_output"] == "text":
+            print("\n".join(parts))
+            return
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                                  "additionalContext": "\n".join(parts)}},
                          ensure_ascii=False))

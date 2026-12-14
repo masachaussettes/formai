@@ -48,6 +48,12 @@ def main():
         c = cj["hookSpecificOutput"]["additionalContext"]
         assert "既知の事実" in c and "/clear の直後" in c
         assert "作業中のメモ" not in c and "メモリー索引" not in c and "/sleep" not in c
+        cfg = proj / ".claude/memops.json"
+        saved = cfg.read_text(encoding="utf-8")
+        cfg.write_text('{"clear_output": "text"}', encoding="utf-8")
+        t = run("session_start.py", proj, '{"source":"clear"}')  # 検証用: 素の標準出力
+        assert t.startswith("# 文脈の復元") and "/clear の直後" in t and "作業中のメモ" not in t
+        cfg.write_text(saved, encoding="utf-8")
         r = run("recall.py", proj, json.dumps({"prompt": "example を直して", "session_id": "x"}))
         assert "feedback-example" in r
         assert run("recall.py", proj, json.dumps({"prompt": "example を直して", "session_id": "x"})) == ""  # 同じセッションでは 1 回だけ

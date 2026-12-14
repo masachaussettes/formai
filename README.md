@@ -127,6 +127,7 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 | `reply_lang` | `"ja"` | Reply language (only `ja` for now) |
 | `recall_max_items` | `12` | Maximum items injected per recall |
 | `sleep_suggest_after_logs` | `3` | Suggest `/sleep` when at least this many session-logs are unconsolidated |
+| `clear_output` | `"json"` | How the SessionStart hook returns facts.md after `/clear`: `"json"` (`additionalContext`) or `"text"` (plain stdout; for testing) |
 
 ## Contents
 

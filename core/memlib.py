@@ -44,6 +44,7 @@ DEFAULTS = {
     "reply_lang": "ja",
     "recall_max_items": 12,
     "sleep_suggest_after_logs": 3,
+    "clear_output": "json",         # /clear 後の SessionStart 出力: "json"（additionalContext）か "text"（素の標準出力）
 }
 
 
