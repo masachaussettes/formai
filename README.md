@@ -12,6 +12,21 @@ An add-in that gives Claude Code and Codex the same way of working.
 
 The skills, templates and agent reports are written in Japanese (user-facing text is Japanese; internal reasoning and code are English).
 
+## Quickstart
+
+In a git repository, with Python 3.7+ and Claude Code:
+
+```
+claude plugin marketplace add masachaussettes/formai
+claude plugin install memops@memops --scope local
+```
+
+1. In Claude Code, run `/reload-plugins` (or restart `claude`).
+2. Run `/memops-init` to deploy the templates.
+3. Fill in the `{{...}}` fields of `AGENTS.md`, then commit the deployed files.
+
+From then on, memory is restored at every session start. See [Usage](#usage-in-any-project) for scopes, daily use, Codex, update and uninstall.
+
 ## Requirements
 
 - Python 3.7+ (standard library only) and git.

@@ -12,6 +12,21 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 - **役割を分けたエージェント**: 計画・実装・検証・文脈なしの監査・「直ったはず」の監査
 - **Codex との協働**: 依頼とレビューの形を決めておく
 
+## クイックスタート
+
+git のリポジトリで、Python 3.7 以上と Claude Code がある状態から:
+
+```
+claude plugin marketplace add masachaussettes/formai
+claude plugin install memops@memops --scope local
+```
+
+1. Claude Code で `/reload-plugins` を実行する（または `claude` を起動し直す）。
+2. `/memops-init` を実行して雛形を配る。
+3. `AGENTS.md` の `{{...}}` の欄を埋め、配られたファイルをコミットする。
+
+以後、セッションを始めるたびに記憶が復元される。スコープの選び方・毎日の使い方・Codex・更新・外し方は、下の「使い方（任意のプロジェクトで）」を参照。
+
 ## 前提
 
 - Python 3.7 以上（標準ライブラリのみ）と git。
