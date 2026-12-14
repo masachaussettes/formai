@@ -8,40 +8,109 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 - **役割を分けたエージェント**: 計画・実装・検証・文脈なしの監査・「直ったはず」の監査
 - **Codex との協働**: 依頼とレビューの形を決めておく
 
-## 入れ方（Claude Code）
+## 前提
+
+- Python 3.7 以上（標準ライブラリのみ）と git。
+- Windows では Git Bash（Claude Code はフックを Git Bash で動かす。`core/run.sh` が `python3` → `python` → `py -3` の順に Python を探す）。
+- Claude Code と Codex のどちらか、または両方。
+
+## 使い方（任意のプロジェクトで）
+
+### 1. PC ごとに一度: マーケットプレイスを登録する（Claude Code）
 
 ```
-/plugin marketplace add masachaussettes/formai
-/plugin install memops@memops
+claude plugin marketplace add masachaussettes/formai
 ```
 
-入れたら、使いたいプロジェクトで一度 `/memops-init` を実行する。次のものが配られる（既にあるファイルは上書きせず、横に `*.memops-new` を置く）。
+Claude Code の中なら `/plugin marketplace add masachaussettes/formai` でもよい。
 
-| ファイル | 役目 |
+### 2. プロジェクトごとに: プラグインを入れる（Claude Code）
+
+プロジェクトのフォルダで、どちらかを実行する。
+
+```
+claude plugin install memops@memops --scope project   # チームで使う: .claude/settings.json に記録され、コミットすると共有される
+claude plugin install memops@memops --scope local     # 自分だけ: .claude/settings.local.json に記録される（git 管理外）
+```
+
+`--scope user`（PC 全体）でも動く。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、既に独自のメモリーのフックを使っているプロジェクトがある PC では、user で入れると二重に動くので、プロジェクトごとに入れる（下の「既に独自のフックを使っているプロジェクト」）。
+
+起動中のセッションには、`/reload-plugins` を実行するか、`claude` を起動し直すと読み込まれる。
+
+### 3. プロジェクトごとに一度: 雛形を配る
+
+Claude Code で `/memops-init` を実行する（Claude Code を使わないなら `python <memops>/core/init_project.py <プロジェクト>`）。git リポジトリでなければ、先に `git init`。
+
+| 配られるもの | 役目 |
 |---|---|
 | `AGENTS.md` | Claude と Codex に共通の規則。`{{...}}` を埋める |
 | `CLAUDE.md` | `@AGENTS.md` の 1 行 |
 | `CONSTRAINTS.md` | 守る制約の一覧（出典付き） |
-| `.claude/memories/` | facts.md・now.md・MEMORY.md・entities/ |
+| `.claude/memories/` | facts.md・now.md・MEMORY.md・entities/（session-log/ は git 管理外） |
 | `.claude/memops.json` | 設定 |
-| `tasks/` | タスクの雛形 |
+| `tasks/` | タスクの雛形（`_template/`） |
 
-フックは、`.claude/memories/` があるプロジェクトでだけ働く。無いプロジェクトでは何もしない。
+既にあるファイルは上書きせず、横に `*.memops-new` を置く。見比べて取り込む。
 
-### 前提
-- Python 3.7 以上（標準ライブラリのみ）、git。
-- Windows では Git Bash が要る（Claude Code はフックを Git Bash で動かす。`core/run.sh` が `python3` → `python` → `py -3` の順に探す）。
+続けて:
+1. `AGENTS.md` の `{{...}}`（プロジェクトの概要、判断の優先順位の 1 位、Codex の結果の置き場所、main ブランチの名前、コミットしないデータ）を埋める。
+2. `.claude/memories/facts.md` に「知らないと実害が出る事実」を書く。`entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
+3. 配ったものをコミットする。
 
-## 入れ方（Codex）
+### 4. 毎日の使い方（Claude Code）
+
+| いつ | すること | 自動 / 手動 |
+|---|---|---|
+| セッションの開始・圧縮の後・再開 | facts.md・now.md・索引（圧縮の後は handover と session-log も）が読み込まれる | 自動（SessionStart） |
+| 話題に実体の語（`entities/*.md` の `aliases`）が出たとき | 関係する事項が差し込まれる | 自動（UserPromptSubmit） |
+| 圧縮の直前 | 会話の抜粋と git の状態を session-log に保存 | 自動（PreCompact） |
+| 区切り・終わるとき | `/handoff`（now.md を書き直し、必要なら事項・handover を書く） | 手動 |
+| 新しいセッションで続けるとき | `/takeover` | 手動 |
+| 「/sleep を勧める」と出たとき | `/sleep`（記録を事項と実体へ整理し、索引を作り直す） | 手動 |
+| タスクを作る・進める | `/task-ops`（`tasks/tNN-名前/sNN-名前/…`、関門 D/A/E/R） | 手動 |
+| 実装を分けて任せる | `/delegate-implementation`（エージェント `memops:autocoding`・`memops:verification` など） | 手動 |
+| Codex にレビューを頼む | `/codex-request` | 手動 |
+| やり取りを報告書にする | `/report-and-ship` | 手動 |
+| グローバルの自動メモリーを持ち込む | `/memory-migrate` | 手動 |
+
+### 5. Codex でも使うとき
+
+memops を消えない場所に clone し、スキルを入れる。スキルには clone した場所の絶対パスが書き込まれるので、memops を動かしたら入れ直す。
 
 ```
-git clone https://github.com/masachaussettes/formai.git memops
-python memops/codex/install.py            # ~/.agents/skills/ に入れる
-python memops/codex/install.py <repo>     # そのリポジトリの .agents/skills/ にだけ入れる
+git clone https://github.com/masachaussettes/formai.git <memops を置く場所>
+python <memops を置く場所>/codex/install.py <プロジェクト>   # そのプロジェクトの .agents/skills/ にだけ入れる
+python <memops を置く場所>/codex/install.py                 # または PC 全体: ~/.agents/skills/
 ```
 
-プロジェクトに AGENTS.md が要る。Claude Code の `/memops-init` か、`python memops/core/init_project.py <プロジェクト>` で配る。
-Codex はフックを使わないので、セッションの最初に `memops-takeover`、終わりに `memops-handoff` を使う。
+プロジェクトには 3. の雛形（特に AGENTS.md）が要る。Codex は AGENTS.md を自動で読む。Codex ではフックを使わないので:
+
+| いつ | Codex のスキル |
+|---|---|
+| セッションの最初 | `memops-takeover` |
+| 区切り・終わるとき | `memops-handoff` |
+| 整理 | `memops-sleep` |
+| タスク | `memops-task-ops` |
+| Claude からの依頼（`tasks/codex-request-*.md`）をレビューする | `memops-review` |
+
+Claude と Codex は同じ `.claude/memories/` と `tasks/` を読み書きする。
+
+### 6. 更新する
+
+```
+claude plugin marketplace update memops
+claude plugin update memops@memops
+```
+
+Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる。
+
+### 7. 外す
+
+```
+claude plugin uninstall memops@memops --scope <入れたときのスコープ>
+```
+
+`.claude/memories/`・`AGENTS.md`・`tasks/` はプロジェクトのものなので残る（要らなければ手で消す）。Codex 側は `.agents/skills/memops-*` を消す。
 
 ## 設定（`.claude/memops.json`）
 
