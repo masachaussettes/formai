@@ -43,6 +43,9 @@ def main():
 
         s = run("session_start.py", proj, '{"source":"startup"}')
         assert "既知の事実" in s and "作業中のメモ" in s
+        c = run("session_start.py", proj, '{"source":"clear"}')  # /clear の後は facts.md だけ
+        assert "既知の事実" in c and "/clear の直後" in c
+        assert "作業中のメモ" not in c and "メモリー索引" not in c and "/sleep" not in c
         r = run("recall.py", proj, json.dumps({"prompt": "example を直して", "session_id": "x"}))
         assert "feedback-example" in r
         assert run("recall.py", proj, json.dumps({"prompt": "example を直して", "session_id": "x"})) == ""  # 同じセッションでは 1 回だけ

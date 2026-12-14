@@ -66,6 +66,7 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 | いつ | すること | 自動 / 手動 |
 |---|---|---|
 | セッションの開始・圧縮の後・再開 | facts.md・now.md・索引（圧縮の後は handover と session-log も）が読み込まれる | 自動（SessionStart） |
+| `/clear` の後 | facts.md だけが読み込まれる（会話の文脈は戻さない） | 自動（SessionStart） |
 | 話題に実体の語（`entities/*.md` の `aliases`）が出たとき | 関係する事項が差し込まれる | 自動（UserPromptSubmit） |
 | 圧縮の直前 | 会話の抜粋と git の状態を session-log に保存 | 自動（PreCompact） |
 | 区切り・終わるとき | `/handoff`（now.md を書き直し、必要なら事項・handover を書く） | 手動 |

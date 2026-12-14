@@ -66,6 +66,7 @@ Then:
 | When | What happens / what to do | Automatic / manual |
 |---|---|---|
 | Session start, after compaction, on resume | facts.md, now.md and the index are loaded (after compaction also the handover and session-log) | Automatic (SessionStart) |
+| After `/clear` | Only facts.md is loaded (the conversation context is not restored) | Automatic (SessionStart) |
 | An entity word (`aliases` in `entities/*.md`) appears in your prompt | Related memory items are injected | Automatic (UserPromptSubmit) |
 | Just before compaction | An excerpt of the conversation and the git state are saved to session-log | Automatic (PreCompact) |
 | At a break or when finishing | `/handoff` (rewrites now.md; writes items or a handover if needed) | Manual |
