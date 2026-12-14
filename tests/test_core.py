@@ -54,8 +54,15 @@ def check_init_merge(proj):
     (proj / "CONSTRAINTS.md").write_text("# 制約\n", encoding="utf-8")
     (proj / ".claude").mkdir()
     (proj / ".claude/memops.json").write_text('{"recall_max_items": 5}', encoding="utf-8")
+    (proj / ".claude/memories").mkdir()
+    (proj / ".claude/memories/.gitignore").write_text("*.tmp\n", encoding="utf-8")
+    (proj / ".claude/memories/facts.md").write_text("# 自分の事実\n", encoding="utf-8")
     out = run("init_project.py", proj)
-    assert "末尾に memops の部分を足した 2 件" in out, out
+    assert "末尾に memops の部分を足した 3 件" in out, out
+    g = (proj / ".claude/memories/.gitignore").read_text(encoding="utf-8")
+    assert g.startswith("*.tmp\n\n# memops:start\n") and "session-log/" in g and g.endswith("# memops:end\n")
+    assert (proj / ".claude/memories/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は横に置く
+    assert (proj / ".claude/memories/facts.md.memops-new").exists()
     a = (proj / "AGENTS.md").read_text(encoding="utf-8")
     assert a.startswith("# mine\n\n既存のルール\n\n<!-- memops:start -->\n") and a.endswith("<!-- memops:end -->\n")
     assert (proj / "CLAUDE.md").read_bytes() == b"# my claude\r\n@AGENTS.md\r\n"  # 既に含むので触らない
