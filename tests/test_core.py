@@ -46,6 +46,72 @@ def runner_without_python(proj, empty):
     return outs
 
 
+def check_init_merge(proj):
+    """途中から入れるプロジェクト: 既存ファイルを上書きせず、退避して末尾に足す／横に置く。"""
+    proj.mkdir()
+    (proj / "AGENTS.md").write_text("# mine\n\n既存のルール\n", encoding="utf-8")
+    (proj / "CLAUDE.md").write_bytes(b"# my claude\r\n@AGENTS.md\r\n")  # 既に読み込み済み・CRLF
+    (proj / "CONSTRAINTS.md").write_text("# 制約\n", encoding="utf-8")
+    (proj / ".claude").mkdir()
+    (proj / ".claude/memops.json").write_text('{"recall_max_items": 5}', encoding="utf-8")
+    (proj / ".claude/memories").mkdir()
+    (proj / ".claude/memories/.gitignore").write_text("*.tmp\n", encoding="utf-8")
+    (proj / ".claude/memories/facts.md").write_text("# 自分の事実\n", encoding="utf-8")
+    out = run("init_project.py", proj)
+    assert "末尾に memops の部分を足した 3 件" in out, out
+    g = (proj / ".claude/memories/.gitignore").read_text(encoding="utf-8")
+    assert g.startswith("*.tmp\n\n# memops:start\n") and "session-log/" in g and g.endswith("# memops:end\n")
+    assert (proj / ".claude/memories/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は横に置く
+    assert (proj / ".claude/memories/facts.md.memops-new").exists()
+    a = (proj / "AGENTS.md").read_text(encoding="utf-8")
+    assert a.startswith("# mine\n\n既存のルール\n\n<!-- memops:start -->\n") and a.endswith("<!-- memops:end -->\n")
+    assert (proj / "CLAUDE.md").read_bytes() == b"# my claude\r\n@AGENTS.md\r\n"  # 既に含むので触らない
+    assert not (proj / "CLAUDE.md.memops-new").exists()
+    arc = [p for p in (proj / ".arcv").iterdir() if p.is_dir()]
+    assert len(arc) == 1 and (arc[0] / "AGENTS.md").read_text(encoding="utf-8") == "# mine\n\n既存のルール\n"
+    assert (proj / ".arcv/.gitignore").read_text(encoding="utf-8") == "*\n"
+    assert (proj / ".claude/memops.json").read_text(encoding="utf-8") == '{"recall_max_items": 5}'  # JSON は横に置く
+    assert (proj / ".claude/memops.json.memops-new").exists()
+    # 2 回目: 重ならず、退避も増えない
+    out = run("init_project.py", proj)
+    assert "末尾に memops の部分を足した 0 件" in out, out
+    assert (proj / "AGENTS.md").read_text(encoding="utf-8") == a
+    assert len([p for p in (proj / ".arcv").iterdir() if p.is_dir()]) == 1
+    # 区切りの中を書き換えていたら（欄を埋めた等）、触らずに .memops-new を横に置く
+    filled = a.replace("<!-- memops:end -->", "埋めた値\n<!-- memops:end -->")
+    (proj / "AGENTS.md").write_text(filled, encoding="utf-8")
+    out = run("init_project.py", proj)
+    assert (proj / "AGENTS.md").read_text(encoding="utf-8") == filled
+    assert (proj / "AGENTS.md.memops-new").exists() and "末尾に memops の部分を足した 0 件" in out
+    assert len([p for p in (proj / ".arcv").iterdir() if p.is_dir()]) == 1
+
+
+def check_init_rerun(base):
+    """新規に入れて欄を埋めたあと、または以前の版（区切りなし）で入れたあとの再実行。"""
+    fresh = base / "fresh"
+    fresh.mkdir()
+    run("init_project.py", fresh)
+    c = (fresh / "CLAUDE.md").read_text(encoding="utf-8")
+    assert c == "<!-- memops:start -->\n@AGENTS.md\n<!-- memops:end -->\n"
+    a = (fresh / "AGENTS.md").read_text(encoding="utf-8")
+    assert a.startswith("<!-- memops:start -->\n") and "{{" in a
+    (fresh / "AGENTS.md").write_text(a.replace("{{", "（埋めた）", 1), encoding="utf-8")
+    out = run("init_project.py", fresh)
+    assert "末尾に memops の部分を足した 0 件" in out, out
+    assert (fresh / "AGENTS.md").read_text(encoding="utf-8").count("<!-- memops:start -->") == 1
+    assert (fresh / "AGENTS.md.memops-new").exists() and not (fresh / ".arcv").exists()
+    # 以前の版: 区切りなしで雛形が入り、欄が埋められている
+    legacy = base / "legacy"
+    legacy.mkdir()
+    tmpl = (CORE.parent / "templates/AGENTS.md").read_text(encoding="utf-8")
+    (legacy / "AGENTS.md").write_text(tmpl.replace("{{", "（埋めた）", 1), encoding="utf-8")
+    (legacy / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    out = run("init_project.py", legacy)
+    assert "末尾に memops の部分を足した 0 件" in out, out
+    assert "<!-- memops:start -->" not in (legacy / "AGENTS.md").read_text(encoding="utf-8")
+    assert (legacy / "AGENTS.md.memops-new").exists() and not (legacy / "CLAUDE.md.memops-new").exists()
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -61,7 +127,7 @@ def main():
         assert all(o == "" for o in runner_without_python(proj, empty))
 
         out = run("init_project.py", proj)
-        assert (proj / "AGENTS.md").exists() and (proj / "CLAUDE.md").read_text(encoding="utf-8").strip() == "@AGENTS.md"
+        assert (proj / "AGENTS.md").exists() and "@AGENTS.md" in (proj / "CLAUDE.md").read_text(encoding="utf-8")
         assert "問題 0 件" in run("build_index.py", proj, "", "--check")
         run("build_index.py", proj)
         assert "feedback-example" in (proj / ".claude/memories/MEMORY.md").read_text(encoding="utf-8")
@@ -101,10 +167,8 @@ def main():
         assert "本当の質問" in log and "Base directory for this skill" not in log
         assert json.loads(run("reply_lang.py", proj, json.dumps({"transcript_path": str(meta)})))["decision"] == "block"
 
-        (proj / "AGENTS.md").write_text("# mine\n", encoding="utf-8")
-        out = run("init_project.py", proj)
-        assert (proj / "AGENTS.md").read_text(encoding="utf-8") == "# mine\n"  # 上書きしない
-        assert (proj / "AGENTS.md.memops-new").exists()
+        check_init_merge(Path(d) / "mid")
+        check_init_rerun(Path(d))
     print("OK: all memops core checks passed")
 
 

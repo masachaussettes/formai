@@ -2,38 +2,115 @@
 
   run init_project.py [プロジェクトのフォルダ]   # 省略時は CLAUDE_PROJECT_DIR → git のルート → 今のフォルダ
 
-- 無いファイルは作る。
-- 既にあって中身が違うファイルは、横に `<名前>.memops-new` を置く（手で見比べて取り込む）。
-- 中身が同じなら何もしない。
+- 無いファイルは作る。中身が同じなら何もしない。
+- 末尾に足しても壊れないもの（MARKED）:
+  - 無ければ、区切りで囲んで作る。
+  - 区切りが無く、memops の雛形もまだ入っていなければ、.arcv/<日時>/ へ退避して
+    （git 管理外）、元の内容を先頭に残したまま末尾に区切り付きで足す。
+  - 区切りがあって中が雛形と同じ、または雛形がそのまま含まれていれば、何もしない。
+  - 区切りの中が書き換えられている（欄を埋めた・雛形が新しくなった）か、区切りは無いが
+    memops の雛形が入っている（以前の版で導入した）なら、触らずに .memops-new を横に置く。
+    区切りの中も自動では入れ替えない（利用者が埋めた値を消さないため）。
+- それ以外（JSON・HTML・記憶の事項・例・タスクの雛形）は、既にあって中身が違えば .memops-new を横に置く。
 """
 import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from memlib import ROOT  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+ARCHIVE = ".arcv"
+MD = ("<!-- memops:start -->", "<!-- memops:end -->")
+HASH = ("# memops:start", "# memops:end")
+# 末尾に区切り付きで足すファイル（雛形からの相対パス）。ほかは .memops-new を横に置く
+MARKED = {
+    "AGENTS.md": MD,
+    "CLAUDE.md": MD,
+    "CONSTRAINTS.md": MD,
+    "tasks/README.md": MD,
+    ".claude/memories/.gitignore": HASH,
+}
 
 
-def deploy(target):
-    created, staged, same = [], [], []
+def body_of(tmpl):
+    return tmpl.replace("\r\n", "\n").strip("\n")
+
+
+def block(body, marks, nl="\n"):
+    return nl.join([marks[0], *body.split("\n"), marks[1]])
+
+
+def classify(text, tmpl, marks):
+    """既存の text への扱い: ("same", None) / ("stage", None) / ("append", 新しい中身)。"""
+    body = body_of(tmpl)
+    flat = text.replace("\r\n", "\n")
+    start, end = marks
+    i = flat.find(start)
+    j = flat.find(end, i + len(start)) if i >= 0 else -1
+    if i >= 0 and j >= 0:  # 区切りがある: 中が雛形と同じなら何もしない。違えば触らない
+        return ("same", None) if flat[i + len(start):j].strip("\n") == body else ("stage", None)
+    if body in flat:
+        return "same", None
+    head = next((l for l in body.split("\n") if l.strip()), "")
+    if head and head in flat:  # 区切りは無いが memops の雛形が入っている（以前の版で導入）
+        return "stage", None
+    nl = "\r\n" if "\r\n" in text else "\n"
+    return "append", text.rstrip("\r\n") + nl + nl + block(body, marks, nl) + nl
+
+
+def archive(target, rel, stamp):
+    base = target / ARCHIVE
+    base.mkdir(exist_ok=True)
+    ign = base / ".gitignore"
+    if not ign.exists():
+        ign.write_text("*\n", encoding="utf-8")
+    dst = base / stamp / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(target / rel, dst)
+
+
+def deploy(target, stamp=None):
+    stamp = stamp or f"{datetime.now():%Y%m%d-%H%M%S}"
+    created, appended, staged, same = [], [], [], []
     for src in sorted(TEMPLATES.rglob("*")):
         if not src.is_file():
             continue
         rel = src.relative_to(TEMPLATES)
         dst = target / rel
+        marks = MARKED.get(rel.as_posix())
         if not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            if marks:  # 区切りで囲んで作る（次回、書き換えられたかを見分けるため）
+                dst.write_bytes((block(body_of(src.read_text(encoding="utf-8")), marks) + "\n").encode("utf-8"))
+            else:
+                shutil.copy2(src, dst)
             created.append(rel)
-        elif dst.read_bytes() == src.read_bytes():
+            continue
+        if dst.read_bytes() == src.read_bytes():
             same.append(rel)
-        else:
-            new = dst.with_name(dst.name + ".memops-new")
-            shutil.copy2(src, new)
-            staged.append(rel)
-    return created, staged, same
+            continue
+        if marks:
+            try:
+                text = dst.read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                marks = None  # 読めない文字コードは触らずに横に置く
+        if marks:
+            kind, out = classify(text, src.read_text(encoding="utf-8"), marks)
+            if kind == "same":
+                same.append(rel)
+                continue
+            if kind == "append":
+                archive(target, rel, stamp)
+                dst.write_bytes(out.encode("utf-8"))
+                appended.append(rel)
+                continue
+        new = dst.with_name(dst.name + ".memops-new")
+        shutil.copy2(src, new)
+        staged.append(rel)
+    return created, appended, staged, same, stamp
 
 
 def main():
@@ -42,10 +119,14 @@ def main():
     if not target.is_dir():
         print(f"フォルダがない: {target}")
         sys.exit(1)
-    created, staged, same = deploy(target)
+    created, appended, staged, same, stamp = deploy(target)
     print(f"memops の雛形を配った: {target}")
     print(f"- 作った {len(created)} 件")
     for r in created:
+        print(f"    {r.as_posix()}")
+    where = f"（元は {ARCHIVE}/{stamp}/ に退避）" if appended else ""
+    print(f"- 既にあり、末尾に memops の部分を足した {len(appended)} 件{where}")
+    for r in appended:
         print(f"    {r.as_posix()}")
     print(f"- 既にあり中身が違う {len(staged)} 件（.memops-new を横に置いた。見比べて取り込む）")
     for r in staged:
