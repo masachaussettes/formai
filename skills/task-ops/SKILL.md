@@ -5,7 +5,7 @@ description: Claude と Codex が共用するタスクを tasks/ の下で分解
 
 # /task-ops（共用タスクの運用）
 
-`tasks/` をタスクの正本とする。
+`tasks/` をタスクの正本とする。ただし、リモート（GitHub など）を使うとき（`.claude/memops.json` の `task_remote` が `"auto"` で、`git remote` があり `gh auth status` が通る）は Issue / PR が正本で、`tasks/` は関門ごとの控え。流れは AGENTS.md §5.1 に従う（計画をまとめて立項 → 承認 → Issue をまとめて立てる → 束ねる Issue。sNN は親 Issue のチェックリスト）。リモートに触れない（`"local"`・`gh` の失敗）ときは、ここに書いた手順だけで進める。
 
 ## 構造（再帰的）
 ```text
@@ -48,4 +48,5 @@ tasks/tNN-名前/
 4. 承認された範囲だけを実行し、検証する。
 5. `result.md` と `index.html` を同じ作業の中で更新する。
 6. ユーザーの既存の編集を残す。対象外のタスクの状態を変えない。
-7. ユーザーの判断は日付と番号付きで spec.md か result.md に残す（例: `決定 t03-2（ユーザー 2026-12-14）`）。
+7. ユーザーの判断は日付と番号付きで spec.md か result.md に残す（例: `決定 t03-2（ユーザー 2026-12-14）`）。プロジェクト全体にかかわる決定（`task_remote` の切り替えなど）は `tasks/decisions.md` に追記する。
+8. リモートを使うときは、関門を通るたびに控えを書く: A で承認時点の Issue の中身を spec.md に追記、E で result.md を PR 本文と同じに、R はマージを確かめてから。

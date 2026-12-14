@@ -148,6 +148,7 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 | `reply_lang` | `"ja"` | Reply language (only `ja` for now) |
 | `recall_max_items` | `12` | Maximum items injected per recall |
 | `sleep_suggest_after_logs` | `3` | Suggest `/sleep` when at least this many session-logs are unconsolidated |
+| `task_remote` | `"auto"` | `"auto"`: when a remote (GitHub etc.) is available, Issues / PRs are the source of truth for tasks. `"local"`: never touch the remote; work from `tasks/` only, and a PreToolUse hook blocks `git push` / `fetch` / `pull` and `gh` (AGENTS.md §5) |
 
 ## Contents
 
