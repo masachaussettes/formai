@@ -112,6 +112,63 @@ def check_init_rerun(base):
     assert (legacy / "AGENTS.md.memops-new").exists() and not (legacy / "CLAUDE.md.memops-new").exists()
 
 
+def check_init_edge(base):
+    """区切りが壊れている・UTF-8 でない・.memops-new や退避先が既にある。"""
+    tmpl = (CORE.parent / "templates/AGENTS.md").read_text(encoding="utf-8")
+    cases = {
+        "start-only": "<!-- memops:start -->\n# 自分のルール\n",
+        "end-only": "# 自分のルール\n<!-- memops:end -->\n",
+        "two-pairs": "<!-- memops:start -->\nA\n<!-- memops:end -->\n<!-- memops:start -->\nB\n<!-- memops:end -->\n",
+        "reversed": "<!-- memops:end -->\nA\n<!-- memops:start -->\n",
+    }
+    for name, text in cases.items():
+        p = base / name
+        p.mkdir()
+        (p / "AGENTS.md").write_text(text, encoding="utf-8")
+        out = run("init_project.py", p)
+        assert "区切りが壊れている" in out and "末尾に memops の部分を足した 0 件" in out, (name, out)
+        assert (p / "AGENTS.md").read_text(encoding="utf-8") == text, name
+        assert (p / "AGENTS.md.memops-new").exists() and not (p / ".arcv").exists(), name
+    for name, data in {"sjis": "# 規則\n".encode("cp932"), "utf16": "# 規則\n".encode("utf-16")}.items():
+        p = base / name
+        p.mkdir()
+        (p / "AGENTS.md").write_bytes(data)
+        out = run("init_project.py", p)
+        assert "末尾に memops の部分を足した 0 件" in out, (name, out)
+        assert (p / "AGENTS.md").read_bytes() == data and (p / "AGENTS.md.memops-new").exists(), name
+    # BOM 付き UTF-8 は読めるので、BOM を残したまま末尾に足す
+    p = base / "bom"
+    p.mkdir()
+    (p / "AGENTS.md").write_bytes("\ufeff# 規則\n".encode("utf-8"))
+    out = run("init_project.py", p)
+    a = (p / "AGENTS.md").read_bytes().decode("utf-8")
+    assert a.startswith("\ufeff# 規則\n") and a.count("<!-- memops:start -->") == 1, out
+    # 既にある .memops-new: 中身が違えば別名、同じなら置き直さない
+    p = base / "stage"
+    p.mkdir()
+    (p / "AGENTS.md").write_text(tmpl.replace("{{", "（埋めた）", 1), encoding="utf-8")
+    run("init_project.py", p)
+    assert (p / "AGENTS.md.memops-new").read_text(encoding="utf-8") == tmpl
+    run("init_project.py", p)
+    assert not (p / "AGENTS.md.memops-new-2").exists()
+    (p / "AGENTS.md.memops-new").write_text("取り込み中のメモ\n", encoding="utf-8")
+    out = run("init_project.py", p)
+    assert (p / "AGENTS.md.memops-new").read_text(encoding="utf-8") == "取り込み中のメモ\n"
+    assert (p / "AGENTS.md.memops-new-2").exists() and "AGENTS.md.memops-new-2" in out, out
+    # 退避先の日時フォルダが既にあれば別名にする
+    sys.path.insert(0, str(CORE))
+    import init_project
+    p = base / "stamp"
+    p.mkdir()
+    (p / "AGENTS.md").write_text("# 一回目\n", encoding="utf-8")
+    init_project.deploy(p, "20990101-000000")
+    (p / "AGENTS.md").write_text("# 二回目\n", encoding="utf-8")
+    init_project.deploy(p, "20990101-000000")
+    arc = p / ".arcv"
+    assert (arc / "20990101-000000/AGENTS.md").read_text(encoding="utf-8") == "# 一回目\n"
+    assert (arc / "20990101-000000-2/AGENTS.md").read_text(encoding="utf-8") == "# 二回目\n"
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -169,6 +226,7 @@ def main():
 
         check_init_merge(Path(d) / "mid")
         check_init_rerun(Path(d))
+        check_init_edge(Path(d))
     print("OK: all memops core checks passed")
 
 

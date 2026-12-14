@@ -8,9 +8,12 @@
   - 区切りが無く、memops の雛形もまだ入っていなければ、.arcv/<日時>/ へ退避して
     （git 管理外）、元の内容を先頭に残したまま末尾に区切り付きで足す。
   - 区切りがあって中が雛形と同じ、または雛形がそのまま含まれていれば、何もしない。
+  - 区切りが片方だけ・2 組以上・順序が逆なら、壊れているとみなし、触らずに .memops-new を置く。
   - 区切りの中が書き換えられている（欄を埋めた・雛形が新しくなった）か、区切りは無いが
     memops の雛形が入っている（以前の版で導入した）なら、触らずに .memops-new を横に置く。
     区切りの中も自動では入れ替えない（利用者が埋めた値を消さないため）。
+- UTF-8 で読めないものも、触らずに .memops-new を置く。
+- .memops-new が既にあって中身が違えば .memops-new-2, -3 … の別名で置く。退避先の日時フォルダも重なれば -2, -3 … を付ける。
 - それ以外（JSON・HTML・記憶の事項・例・タスクの雛形）は、既にあって中身が違えば .memops-new を横に置く。
 """
 import shutil
@@ -48,10 +51,12 @@ def classify(text, tmpl, marks):
     body = body_of(tmpl)
     flat = text.replace("\r\n", "\n")
     start, end = marks
-    i = flat.find(start)
-    j = flat.find(end, i + len(start)) if i >= 0 else -1
-    if i >= 0 and j >= 0:  # 区切りがある: 中が雛形と同じなら何もしない。違えば触らない
+    ns, ne = flat.count(start), flat.count(end)
+    i, j = flat.find(start), flat.find(end)
+    if (ns, ne) == (1, 1) and i < j:  # 区切りがある: 中が雛形と同じなら何もしない。違えば触らない
         return ("same", None) if flat[i + len(start):j].strip("\n") == body else ("stage", None)
+    if ns or ne:  # 片方だけ・2 組以上・順序が逆: 区切りが壊れている。触らない
+        return "broken", None
     if body in flat:
         return "same", None
     head = next((l for l in body.split("\n") if l.strip()), "")
@@ -59,6 +64,27 @@ def classify(text, tmpl, marks):
         return "stage", None
     nl = "\r\n" if "\r\n" in text else "\n"
     return "append", text.rstrip("\r\n") + nl + nl + block(body, marks, nl) + nl
+
+
+def free_stamp(target, stamp):
+    """退避先の日時フォルダが既にあれば -2, -3 … を付ける（前の退避を上書きしない）。"""
+    base, name, n = target / ARCHIVE, stamp, 1
+    while (base / name).exists():
+        n += 1
+        name = f"{stamp}-{n}"
+    return name
+
+
+def stage(src, dst):
+    """.memops-new を横に置く。既にあって中身が違えば -2, -3 … の別名にする。置いた名前を返す。"""
+    n, new = 1, dst.with_name(dst.name + ".memops-new")
+    while new.exists():
+        if new.read_bytes() == src.read_bytes():
+            return new
+        n += 1
+        new = dst.with_name(f"{dst.name}.memops-new-{n}")
+    shutil.copy2(src, new)
+    return new
 
 
 def archive(target, rel, stamp):
@@ -73,8 +99,8 @@ def archive(target, rel, stamp):
 
 
 def deploy(target, stamp=None):
-    stamp = stamp or f"{datetime.now():%Y%m%d-%H%M%S}"
-    created, appended, staged, same = [], [], [], []
+    stamp = free_stamp(target, stamp or f"{datetime.now():%Y%m%d-%H%M%S}")
+    created, appended, staged, same, broken = [], [], [], [], []
     for src in sorted(TEMPLATES.rglob("*")):
         if not src.is_file():
             continue
@@ -102,15 +128,15 @@ def deploy(target, stamp=None):
             if kind == "same":
                 same.append(rel)
                 continue
+            if kind == "broken":
+                broken.append(rel)
             if kind == "append":
                 archive(target, rel, stamp)
                 dst.write_bytes(out.encode("utf-8"))
                 appended.append(rel)
                 continue
-        new = dst.with_name(dst.name + ".memops-new")
-        shutil.copy2(src, new)
-        staged.append(rel)
-    return created, appended, staged, same, stamp
+        staged.append(stage(src, dst).relative_to(target))
+    return created, appended, staged, same, broken, stamp
 
 
 def main():
@@ -119,7 +145,7 @@ def main():
     if not target.is_dir():
         print(f"フォルダがない: {target}")
         sys.exit(1)
-    created, appended, staged, same, stamp = deploy(target)
+    created, appended, staged, same, broken, stamp = deploy(target)
     print(f"memops の雛形を配った: {target}")
     print(f"- 作った {len(created)} 件")
     for r in created:
@@ -131,6 +157,10 @@ def main():
     print(f"- 既にあり中身が違う {len(staged)} 件（.memops-new を横に置いた。見比べて取り込む）")
     for r in staged:
         print(f"    {r.as_posix()}")
+    if broken:
+        print(f"  うち、memops の区切りが壊れている（片方だけ・2 組以上）{len(broken)} 件。区切りを直してから見比べる")
+        for r in broken:
+            print(f"    {r.as_posix()}")
     print(f"- 同じ {len(same)} 件")
 
 
