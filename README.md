@@ -1,146 +1,152 @@
+日本語版 README: [README_ja-jp.md](./README_ja-jp.md)
+
 # memops
 
-Claude Code と Codex で同じ運用を使うためのアドイン。
+An add-in that gives Claude Code and Codex the same way of working.
 
-- **セカンドブレイン**: メモリーをリポジトリの `.claude/memories/` に置き、圧縮の前に保存し、起動時に復元し、話題に合わせて思い出す
-- **セッションの引き継ぎ**: `/handoff` → `/takeover`、整理は `/sleep`
-- **タスクの関門**: `tasks/tNN-名前/sNN-名前/…`（再帰的）と D/A/E/R
-- **役割を分けたエージェント**: 計画・実装・検証・文脈なしの監査・「直ったはず」の監査
-- **Codex との協働**: 依頼とレビューの形を決めておく
+- **Second brain**: memory lives in the repository under `.claude/memories/`. It is saved before compaction, restored at session start, and recalled by topic.
+- **Session handoff**: `/handoff` → `/takeover`; consolidate with `/sleep`.
+- **Task gates**: `tasks/tNN-name/sNN-name/…` (recursive) with gates D/A/E/R.
+- **Role-separated agents**: planning, implementation, verification, a zero-context audit, and a "it was supposedly fixed" audit.
+- **Working with Codex**: fixed formats for review requests and reviews.
 
-## 前提
+The skills, templates and agent reports are written in Japanese (user-facing text is Japanese; internal reasoning and code are English).
 
-- Python 3.7 以上（標準ライブラリのみ）と git。
-- Windows では Git Bash（Claude Code はフックを Git Bash で動かす。`core/run.sh` が `python3` → `python` → `py -3` の順に Python を探す）。
-- Claude Code と Codex のどちらか、または両方。
+## Requirements
 
-## 使い方（任意のプロジェクトで）
+- Python 3.7+ (standard library only) and git.
+- On Windows, Git Bash (Claude Code runs hooks in Git Bash; `core/run.sh` looks for `python3` → `python` → `py -3`).
+- Claude Code, Codex, or both.
 
-### 1. PC ごとに一度: マーケットプレイスを登録する（Claude Code）
+## Usage (in any project)
+
+### 1. Once per PC: add the marketplace (Claude Code)
 
 ```
 claude plugin marketplace add masachaussettes/formai
 ```
 
-Claude Code の中なら `/plugin marketplace add masachaussettes/formai` でもよい。
+Inside Claude Code, `/plugin marketplace add masachaussettes/formai` also works.
 
-### 2. プロジェクトごとに: プラグインを入れる（Claude Code）
+### 2. Per project: install the plugin (Claude Code)
 
-プロジェクトのフォルダで、どちらかを実行する。
+Run one of these in the project folder.
 
 ```
-claude plugin install memops@memops --scope project   # チームで使う: .claude/settings.json に記録され、コミットすると共有される
-claude plugin install memops@memops --scope local     # 自分だけ: .claude/settings.local.json に記録される（git 管理外）
+claude plugin install memops@memops --scope project   # for the team: recorded in .claude/settings.json, shared once committed
+claude plugin install memops@memops --scope local     # only you: recorded in .claude/settings.local.json (not tracked by git)
 ```
 
-`--scope user`（PC 全体）でも動く。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、既に独自のメモリーのフックを使っているプロジェクトがある PC では、user で入れると二重に動くので、プロジェクトごとに入れる（下の「既に独自のフックを使っているプロジェクト」）。
+`--scope user` (the whole PC) also works. The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, if some projects on the PC already use their own memory hooks, a user-scope install makes them run twice, so install per project instead (see "Projects that already use their own hooks" below).
 
-起動中のセッションには、`/reload-plugins` を実行するか、`claude` を起動し直すと読み込まれる。
+A running session picks the plugin up after `/reload-plugins` or a restart of `claude`.
 
-### 3. プロジェクトごとに一度: 雛形を配る
+### 3. Once per project: deploy the templates
 
-Claude Code で `/memops-init` を実行する（Claude Code を使わないなら `python <memops>/core/init_project.py <プロジェクト>`）。git リポジトリでなければ、先に `git init`。
+Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/init_project.py <project>`). If the project is not a git repository yet, run `git init` first.
 
-| 配られるもの | 役目 |
+| Deployed file | Purpose |
 |---|---|
-| `AGENTS.md` | Claude と Codex に共通の規則。`{{...}}` を埋める |
-| `CLAUDE.md` | `@AGENTS.md` の 1 行 |
-| `CONSTRAINTS.md` | 守る制約の一覧（出典付き） |
-| `.claude/memories/` | facts.md・now.md・MEMORY.md・entities/（session-log/ は git 管理外） |
-| `.claude/memops.json` | 設定 |
-| `tasks/` | タスクの雛形（`_template/`） |
+| `AGENTS.md` | Rules shared by Claude and Codex. Fill in the `{{...}}` fields |
+| `CLAUDE.md` | A single line: `@AGENTS.md` |
+| `CONSTRAINTS.md` | The list of constraints, each with its source |
+| `.claude/memories/` | facts.md, now.md, MEMORY.md, entities/ (session-log/ is not tracked by git) |
+| `.claude/memops.json` | Settings |
+| `tasks/` | Task templates (`_template/`) |
 
-既にあるファイルは上書きせず、横に `*.memops-new` を置く。見比べて取り込む。
+Existing files are never overwritten; a `*.memops-new` copy is placed next to them for you to compare and merge.
 
-続けて:
-1. `AGENTS.md` の `{{...}}`（プロジェクトの概要、判断の優先順位の 1 位、Codex の結果の置き場所、main ブランチの名前、コミットしないデータ）を埋める。
-2. `.claude/memories/facts.md` に「知らないと実害が出る事実」を書く。`entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
-3. 配ったものをコミットする。
+Then:
+1. Fill in the `{{...}}` fields of `AGENTS.md` (project overview, the top of the decision priority, where Codex results go, the main branch name, data that must not be committed).
+2. Write in `.claude/memories/facts.md` the facts that cause real damage if unknown. Delete `entities/example.md` and `feedback-example.md` once real entities and items exist.
+3. Commit the deployed files.
 
-### 4. 毎日の使い方（Claude Code）
+### 4. Daily use (Claude Code)
 
-| いつ | すること | 自動 / 手動 |
+| When | What happens / what to do | Automatic / manual |
 |---|---|---|
-| セッションの開始・圧縮の後・再開 | facts.md・now.md・索引（圧縮の後は handover と session-log も）が読み込まれる | 自動（SessionStart） |
-| 話題に実体の語（`entities/*.md` の `aliases`）が出たとき | 関係する事項が差し込まれる | 自動（UserPromptSubmit） |
-| 圧縮の直前 | 会話の抜粋と git の状態を session-log に保存 | 自動（PreCompact） |
-| 区切り・終わるとき | `/handoff`（now.md を書き直し、必要なら事項・handover を書く） | 手動 |
-| 新しいセッションで続けるとき | `/takeover` | 手動 |
-| 「/sleep を勧める」と出たとき | `/sleep`（記録を事項と実体へ整理し、索引を作り直す） | 手動 |
-| タスクを作る・進める | `/task-ops`（`tasks/tNN-名前/sNN-名前/…`、関門 D/A/E/R） | 手動 |
-| 実装を分けて任せる | `/delegate-implementation`（エージェント `memops:autocoding`・`memops:verification` など） | 手動 |
-| Codex にレビューを頼む | `/codex-request` | 手動 |
-| やり取りを報告書にする | `/report-and-ship` | 手動 |
-| グローバルの自動メモリーを持ち込む | `/memory-migrate` | 手動 |
+| Session start, after compaction, on resume | facts.md, now.md and the index are loaded (after compaction also the handover and session-log) | Automatic (SessionStart) |
+| An entity word (`aliases` in `entities/*.md`) appears in your prompt | Related memory items are injected | Automatic (UserPromptSubmit) |
+| Just before compaction | An excerpt of the conversation and the git state are saved to session-log | Automatic (PreCompact) |
+| At a break or when finishing | `/handoff` (rewrites now.md; writes items or a handover if needed) | Manual |
+| Continuing in a new session | `/takeover` | Manual |
+| When /sleep is suggested | `/sleep` (moves records into items and entities, rebuilds the index) | Manual |
+| Creating or advancing a task | `/task-ops` (`tasks/tNN-name/sNN-name/…`, gates D/A/E/R) | Manual |
+| Splitting implementation across agents | `/delegate-implementation` (agents `memops:autocoding`, `memops:verification`, …) | Manual |
+| Asking Codex for a review | `/codex-request` | Manual |
+| Turning the thread into a report | `/report-and-ship` | Manual |
+| Bringing in the global auto-memory | `/memory-migrate` | Manual |
 
-### 5. Codex でも使うとき
+The D/A/E/R gates: D = spec drafted, A = spec approved (only on the user's explicit answer), E = execution complete, R = result reviewed (only after a human checked).
 
-memops を消えない場所に clone し、スキルを入れる。スキルには clone した場所の絶対パスが書き込まれるので、memops を動かしたら入れ直す。
+### 5. Using it with Codex as well
+
+Clone memops to a permanent place and install the skills. The skills contain the absolute path of the clone, so reinstall them if you move memops.
 
 ```
-git clone https://github.com/masachaussettes/formai.git <memops を置く場所>
-python <memops を置く場所>/codex/install.py <プロジェクト>   # そのプロジェクトの .agents/skills/ にだけ入れる
-python <memops を置く場所>/codex/install.py                 # または PC 全体: ~/.agents/skills/
+git clone https://github.com/masachaussettes/formai.git <memops location>
+python <memops location>/codex/install.py <project>   # only that project's .agents/skills/
+python <memops location>/codex/install.py             # or the whole PC: ~/.agents/skills/
 ```
 
-プロジェクトには 3. の雛形（特に AGENTS.md）が要る。Codex は AGENTS.md を自動で読む。Codex ではフックを使わないので:
+The project needs the templates from step 3 (especially AGENTS.md). Codex reads AGENTS.md automatically. Codex does not use the hooks, so:
 
-| いつ | Codex のスキル |
+| When | Codex skill |
 |---|---|
-| セッションの最初 | `memops-takeover` |
-| 区切り・終わるとき | `memops-handoff` |
-| 整理 | `memops-sleep` |
-| タスク | `memops-task-ops` |
-| Claude からの依頼（`tasks/codex-request-*.md`）をレビューする | `memops-review` |
+| Start of a session | `memops-takeover` |
+| At a break or when finishing | `memops-handoff` |
+| Consolidation | `memops-sleep` |
+| Tasks | `memops-task-ops` |
+| Reviewing a request from Claude (`tasks/codex-request-*.md`) | `memops-review` |
 
-Claude と Codex は同じ `.claude/memories/` と `tasks/` を読み書きする。
+Claude and Codex read and write the same `.claude/memories/` and `tasks/`.
 
-### 6. 更新する
+### 6. Update
 
 ```
 claude plugin marketplace update memops
 claude plugin update memops@memops
 ```
 
-Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる。
+For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again and changed files appear as `*.memops-new` next to yours.
 
-### 7. 外す
+### 7. Uninstall
 
 ```
-claude plugin uninstall memops@memops --scope <入れたときのスコープ>
+claude plugin uninstall memops@memops --scope <the scope you installed with>
 ```
 
-`.claude/memories/`・`AGENTS.md`・`tasks/` はプロジェクトのものなので残る（要らなければ手で消す）。Codex 側は `.agents/skills/memops-*` を消す。
+`.claude/memories/`, `AGENTS.md` and `tasks/` belong to the project and stay (delete them by hand if unwanted). For Codex, delete `.agents/skills/memops-*`.
 
-## 設定（`.claude/memops.json`）
+## Settings (`.claude/memops.json`)
 
-| キー | 既定 | 意味 |
+| Key | Default | Meaning |
 |---|---|---|
-| `reply_lang_guard` | `false` | `true` にすると、返答がほぼ英語のとき Stop フックで日本語に書き直させる |
-| `reply_lang` | `"ja"` | 返答の言語（今は ja だけ） |
-| `recall_max_items` | `12` | 1 回の想起で差し込む事項の上限 |
-| `sleep_suggest_after_logs` | `3` | 未整理の session-log がこの数以上で `/sleep` を勧める |
+| `reply_lang_guard` | `false` | When `true`, a Stop hook asks for a rewrite in Japanese if a reply is mostly English |
+| `reply_lang` | `"ja"` | Reply language (only `ja` for now) |
+| `recall_max_items` | `12` | Maximum items injected per recall |
+| `sleep_suggest_after_logs` | `3` | Suggest `/sleep` when at least this many session-logs are unconsolidated |
 
-## 中身
+## Contents
 
-| 種類 | 名前 |
+| Kind | Names |
 |---|---|
-| フック | PreCompact（session-log を保存）、SessionStart（復元）、UserPromptSubmit（想起）、Stop（返答の言語。既定はオフ） |
-| スキル | memops-init, handoff, takeover, sleep, memory-migrate, task-ops, delegate-implementation, codex-request, report-and-ship |
-| エージェント | orchestration, autocoding, verification, blind-audit, third-party-audit |
-| Codex のスキル | memops-takeover, memops-handoff, memops-sleep, memops-task-ops, memops-review |
-| 共通のスクリプト | `core/`（memlib, build_index, sleep_prep, precompact, session_start, recall, reply_lang, init_project） |
+| Hooks | PreCompact (save session-log), SessionStart (restore), UserPromptSubmit (recall), Stop (reply language; off by default) |
+| Skills | memops-init, handoff, takeover, sleep, memory-migrate, task-ops, delegate-implementation, codex-request, report-and-ship |
+| Agents | orchestration, autocoding, verification, blind-audit, third-party-audit |
+| Codex skills | memops-takeover, memops-handoff, memops-sleep, memops-task-ops, memops-review |
+| Shared scripts | `core/` (memlib, build_index, sleep_prep, precompact, session_start, recall, reply_lang, init_project) |
 
-## 既に独自のフックを使っているプロジェクト
+## Projects that already use their own hooks
 
-`.claude/settings.json` に同じ種類のメモリーのフックがあると二重に動く。memops に移すなら、そちらの登録を外す。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
+If `.claude/settings.json` already registers memory hooks of the same kind, both run. To move to memops, remove those registrations. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
 
-## テスト
+## Tests
 
 ```
 python tests/test_core.py
 ```
 
-## ライセンス
+## License
 
-MIT（`LICENSE`）。Copyright (c) 2026 Masayuki KOBAYASHI
+MIT (`LICENSE`). Copyright (c) 2026 Masayuki KOBAYASHI
