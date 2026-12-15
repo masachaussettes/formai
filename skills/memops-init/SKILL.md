@@ -22,4 +22,5 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 6. 最後に伝える:
    - 英語の返答を差し戻す Stop フックは既定でオフ。使うなら `.claude/memops.json` の `"reply_lang_guard": true`。
    - `.claude/memories/session-log/` は git 管理外（.gitignore 済み）。
+   - タスクは、リモート（GitHub など）があれば Issue / PR と組にして進める（AGENTS.md §5.1）。リモートを使わせたくないときは `.claude/memops.json` の `"task_remote": "local"`（フックが `git push`・`gh` などを止める）。
    - コミットするかはユーザーが決める。

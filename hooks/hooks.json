@@ -1,11 +1,14 @@
 {
-  "description": "memops: second-brain memory hooks (save on compact, restore on start, recall by topic, optional reply-language guard)",
+  "description": "memops: second-brain memory hooks (save on compact, restore on start, recall by topic, optional reply-language guard, remote guard when task_remote is local)",
   "hooks": {
     "PreCompact": [
       { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" precompact.py", "timeout": 60 } ] }
     ],
     "SessionStart": [
       { "matcher": "startup|compact|resume|clear", "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" session_start.py", "timeout": 60 } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Bash|PowerShell|mcp__.*[Gg]it[Hh]ub.*", "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" remote_guard.py", "timeout": 15 } ] }
     ],
     "UserPromptSubmit": [
       { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/core/run.sh\" recall.py", "timeout": 15 } ] }

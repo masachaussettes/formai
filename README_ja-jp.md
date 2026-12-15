@@ -148,6 +148,7 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 | `reply_lang` | `"ja"` | 返答の言語（今は ja だけ） |
 | `recall_max_items` | `12` | 1 回の想起で差し込む事項の上限 |
 | `sleep_suggest_after_logs` | `3` | 未整理の session-log がこの数以上で `/sleep` を勧める |
+| `task_remote` | `"auto"` | `"auto"`: リモート（GitHub など）があれば Issue / PR を正本にする。`"local"`: リモートを使わず `tasks/` だけで進め、PreToolUse フックが `git push`・`fetch`・`pull` と `gh` を止める（AGENTS.md §5） |
 
 ## 中身
 

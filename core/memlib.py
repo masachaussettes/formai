@@ -44,6 +44,7 @@ DEFAULTS = {
     "reply_lang": "ja",
     "recall_max_items": 12,
     "sleep_suggest_after_logs": 3,
+    "task_remote": "auto",          # "local" ならリモート（git push/fetch/pull・gh）を使わない
 }
 
 

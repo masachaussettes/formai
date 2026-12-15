@@ -210,6 +210,25 @@ def main():
         assert run("reply_lang.py", proj, json.dumps({"transcript_path": ja})) == ""
         assert run("reply_lang.py", proj, json.dumps({"transcript_path": en, "stop_hook_active": True})) == ""
 
+        # task_remote: 既定（auto）では止めない。local ではリモートに触る操作だけ止める
+        def guard(tool, command=""):
+            out = run("remote_guard.py", proj, json.dumps({"tool_name": tool, "tool_input": {"command": command}}))
+            return out and json.loads(out)["hookSpecificOutput"]["permissionDecision"]
+        assert guard("Bash", "git push") == ""
+        cfg = proj / ".claude/memops.json"
+        cfg.write_text('{"task_remote": "local"}', encoding="utf-8")
+        for c in ("git push origin x", "cd a && git -C b fetch", "gh pr list", "& \"C:/Git/bin/git.exe\" pull",
+                  "GIT_TRACE=1 git ls-remote", "git remote update"):
+            assert guard("Bash", c) == "deny", c
+        assert guard("PowerShell", "git pull") == "deny"
+        assert guard("mcp__github__create_issue") == "deny"
+        for c in ("git status", "git commit -m 'push later'", "echo gh", "git remote -v", "git log --oneline"):
+            assert guard("Bash", c) == "", c
+        assert guard("Read") == ""
+        cfg.write_text("{broken", encoding="utf-8")
+        assert guard("Bash", "git push") == ""  # 壊れた設定では止めない（既定の auto）
+        cfg.write_text('{"reply_lang_guard": true}', encoding="utf-8")
+
         p = run("precompact.py", proj, json.dumps({"transcript_path": en, "trigger": "manual"}))
         assert p.startswith("saved: .claude/memories/session-log/")
         # スキル本文（isMeta）はユーザー発言として保存しない。Stop フックも本文を区切りにしない
