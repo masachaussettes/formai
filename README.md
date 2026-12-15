@@ -14,14 +14,33 @@ The skills, templates and agent reports are written in Japanese (user-facing tex
 
 ## Quickstart
 
-In a terminal, inside your project (a git repository):
+There are two ways to install. Either way, first add the marketplace once per PC:
 
 ```
-claude plugin marketplace add masachaussettes/formai   # once per PC
-claude plugin install memops@memops --scope local      # per project
+claude plugin marketplace add masachaussettes/formai
 ```
 
-Then in Claude Code:
+### All projects (user scope)
+
+Install once for the whole PC. The memops hooks act only in projects that have `.claude/memories/`, so they stay out of the way elsewhere.
+
+```
+claude plugin install memops@memops --scope user
+```
+
+If some projects on the PC already use their own memory hooks, use "Single project" below instead (the hooks would run twice).
+
+### Single project (local scope)
+
+In the project folder (a git repository):
+
+```
+claude plugin install memops@memops --scope local
+```
+
+### Then, in each project you use it in (needed either way)
+
+Installing the plugin alone does not start memory or tasks. In Claude Code, in that project:
 
 1. Run `/reload-plugins` (or restart `claude`).
 2. Run `/memops-init` to deploy `AGENTS.md`, `.claude/memories/` and `tasks/`.
@@ -55,7 +74,9 @@ claude plugin install memops@memops --scope project   # for the team: recorded i
 claude plugin install memops@memops --scope local     # only you: recorded in .claude/settings.local.json (not tracked by git)
 ```
 
-`--scope user` (the whole PC) also works. The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, if some projects on the PC already use their own memory hooks, a user-scope install makes them run twice, so install per project instead (see "Projects that already use their own hooks" below).
+`--scope user` (the whole PC) also works (see [Quickstart](#all-projects-user-scope)). The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, if some projects on the PC already use their own memory hooks, a user-scope install makes them run twice, so install per project instead (see "Projects that already use their own hooks" below).
+
+Scope settings take precedence in the order local → project → user. If memops is installed and disabled at local or project scope in a project, a user-scope install stays disabled there. To use it in that project, run `claude plugin enable memops@memops --scope local` there (or `claude plugin uninstall memops@memops --scope local` to leave it to the user-scope install). `claude plugin list`, run in the project folder, shows each install's Scope and Status.
 
 A running session picks the plugin up after `/reload-plugins` or a restart of `claude`.
 
@@ -127,8 +148,10 @@ Claude and Codex read and write the same `.claude/memories/` and `tasks/`.
 
 ```
 claude plugin marketplace update memops
-claude plugin update memops@memops
+claude plugin update memops@memops --scope <the scope you installed with>   # user, project or local
 ```
+
+Without `--scope`, the most specific scope installed for the current project is updated (local, then project, then user); the output says which scope was updated. If memops is installed at more than one scope, update each. Then run `/reload-plugins` in running sessions (or restart them).
 
 For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again and changed files appear as `*.memops-new` next to yours (the marked part is not rewritten either).
 
