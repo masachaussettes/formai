@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from memlib import LOG_DIR, MEM, ROOT  # noqa: E402
+from memlib import LOG_DIR, MEM, ROOT, hooks_on  # noqa: E402
 
 N_USER = 15        # 保存するユーザー発言の数（直近）
 N_ASSIST = 15      # 保存するアシスタント発言の数（直近）
@@ -78,9 +78,10 @@ def clip(s):
 
 
 def main():
-    if not MEM.exists():
-        return  # memops を使っていないプロジェクトでは何もしない
-    if "--handoff" in sys.argv:
+    manual = "--handoff" in sys.argv
+    if not (MEM.exists() if manual else hooks_on()):
+        return  # memops を使っていない・フックを止めたプロジェクトでは何もしない（/handoff は動く）
+    if manual:
         data = {"trigger": "handoff"}
     else:
         try:

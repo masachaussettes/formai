@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from memlib import config  # noqa: E402
+from memlib import config, hooks_on  # noqa: E402
 
 MIN_LATIN = 40
 MIN_RATIO = 0.20
@@ -80,7 +80,7 @@ def judge(text):
 
 def main():
     try:
-        if not config()["reply_lang_guard"]:
+        if not hooks_on() or not config()["reply_lang_guard"]:
             return
         data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
         if data.get("stop_hook_active"):

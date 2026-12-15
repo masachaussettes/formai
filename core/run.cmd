@@ -18,5 +18,5 @@ echo memops: Python 3.7+ not found 1>&2
 rem SessionStart only: tell Claude via stdout when the project uses memops (stderr is not shown)
 set "P=%CLAUDE_PROJECT_DIR%"
 if "%P%"=="" set "P=."
-if /i "%S%"=="session_start.py" if exist "%P%\.claude\memories\" echo memops: Python 3.7+ was not found, so the memories in .claude/memories/ were not restored. Tell the user to install Python 3.7 or later and restart Claude Code.
+if /i "%S%"=="session_start.py" if exist "%P%\.claude\memops.json" echo memops: Python 3.7+ was not found, so the memories in .claude/memories/ were not restored. Tell the user to install Python 3.7 or later and restart Claude Code.
 exit /b 0

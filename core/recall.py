@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from memlib import LOG_DIR, MEM, config, load, neighbors  # noqa: E402
+from memlib import LOG_DIR, MEM, config, hooks_on, load, neighbors  # noqa: E402
 
 
 def hit(alias, prompt):
@@ -26,7 +26,7 @@ def main():
     data = json.loads(sys.stdin.read() or "{}")
     prompt = data.get("prompt", "")
     sid = data.get("session_id", "nosession")
-    if not prompt.strip() or not MEM.exists():
+    if not prompt.strip() or not hooks_on():
         return
     ents, items = load()
     hits = [e for e in ents.values() if any(hit(a, prompt) for a in [e.name, *e.aliases] if a)]
