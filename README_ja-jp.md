@@ -14,14 +14,33 @@ Claude Code と Codex で同じ運用を使うためのアドイン。
 
 ## クイックスタート
 
-ターミナルで、対象のプロジェクト（git リポジトリ）のフォルダーで:
+入れ方は 2 つ。どちらも、最初に PC ごとに一度だけマーケットプレイスを登録する。
 
 ```
-claude plugin marketplace add masachaussettes/formai   # PC ごとに一度
-claude plugin install memops@memops --scope local      # プロジェクトごとに
+claude plugin marketplace add masachaussettes/formai
 ```
 
-続けて Claude Code で:
+### 全プロジェクトで使う（user）
+
+PC 全体に一度入れる。memops のフックは `.claude/memories/` があるプロジェクトでだけ働くので、使わないプロジェクトの邪魔にはならない。
+
+```
+claude plugin install memops@memops --scope user
+```
+
+ただし、独自のメモリーのフックを使っているプロジェクトが PC にあるなら、下の「1 つのプロジェクトだけで使う」にする（二重に動くため）。
+
+### 1 つのプロジェクトだけで使う（local）
+
+対象のプロジェクト（git リポジトリ）のフォルダで:
+
+```
+claude plugin install memops@memops --scope local
+```
+
+### 続けて、使うプロジェクトごとに（どちらの入れ方でも必要）
+
+プラグインを入れただけでは記憶もタスクも動かない。使うプロジェクトの Claude Code で:
 
 1. `/reload-plugins` を実行する（または `claude` を起動し直す）。
 2. `/memops-init` を実行し、`AGENTS.md`・`.claude/memories/`・`tasks/` を配る。
@@ -55,7 +74,9 @@ claude plugin install memops@memops --scope project   # チームで使う: .cla
 claude plugin install memops@memops --scope local     # 自分だけ: .claude/settings.local.json に記録される（git 管理外）
 ```
 
-`--scope user`（PC 全体）でも動く。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、既に独自のメモリーのフックを使っているプロジェクトがある PC では、user で入れると二重に動くので、プロジェクトごとに入れる（下の「既に独自のフックを使っているプロジェクト」）。
+`--scope user`（PC 全体）でも動く（[クイックスタート](#全プロジェクトで使うuser)）。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、既に独自のメモリーのフックを使っているプロジェクトがある PC では、user で入れると二重に動くので、プロジェクトごとに入れる（下の「既に独自のフックを使っているプロジェクト」）。
+
+範囲の設定は local → project → user の順に優先される。あるプロジェクトで local や project に入れて無効にしてあると、user で入れてもそのプロジェクトでは無効のまま。そこで使うなら、そのプロジェクトで `claude plugin enable memops@memops --scope local`（または `claude plugin uninstall memops@memops --scope local` で user の分に任せる）。今の状態は、そのプロジェクトのフォルダで `claude plugin list` を実行すると、範囲（Scope）と有効・無効（Status）が出る。
 
 起動中のセッションには、`/reload-plugins` を実行するか、`claude` を起動し直すと読み込まれる。
 
@@ -127,8 +148,10 @@ Claude と Codex は同じ `.claude/memories/` と `tasks/` を読み書きす�
 
 ```
 claude plugin marketplace update memops
-claude plugin update memops@memops
+claude plugin update memops@memops --scope <入れたときのスコープ>   # user・project・local
 ```
+
+`--scope` を省くと、今のフォルダのプロジェクトで入っている範囲のうち、いちばん狭いもの（local → project → user の順）を更新する。表示に、どの範囲を更新したかが出る。範囲ごとに入っていれば、それぞれ更新する。更新したら、起動中のセッションで `/reload-plugins` を実行する（または起動し直す）。
 
 Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる（区切りの中も書き換えない）。
 
