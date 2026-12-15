@@ -28,7 +28,7 @@ PC 全体に一度入れる。memops のフックは `.claude/memories/` があ�
 claude plugin install memops@memops --scope user
 ```
 
-ただし、独自のメモリーのフックを使っているプロジェクトが PC にあるなら、下の「1 つのプロジェクトだけで使う」にする（二重に動くため）。
+`.claude/memories/` を自前のフックで読み書きしているプロジェクトでは、memops のフックと二重に動く。そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local` を実行すると、そこでだけ memops が止まる（local の設定が user より優先されるため）。
 
 ### 1 つのプロジェクトだけで使う（local）
 
@@ -74,7 +74,7 @@ claude plugin install memops@memops --scope project   # チームで使う: .cla
 claude plugin install memops@memops --scope local     # 自分だけ: .claude/settings.local.json に記録される（git 管理外）
 ```
 
-`--scope user`（PC 全体）でも動く（[クイックスタート](#全プロジェクトで使うuser)）。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、既に独自のメモリーのフックを使っているプロジェクトがある PC では、user で入れると二重に動くので、プロジェクトごとに入れる（下の「既に独自のフックを使っているプロジェクト」）。
+`--scope user`（PC 全体）でも動く（[クイックスタート](#全プロジェクトで使うuser)）。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、`.claude/memories/` を自前のフックで読み書きしているプロジェクトでは二重に動くので、そのプロジェクトでだけ memops を無効にする（下の「既に独自のフックを使っているプロジェクト」）。
 
 範囲の設定は local → project → user の順に優先される。あるプロジェクトで local や project に入れて無効にしてあると、user で入れてもそのプロジェクトでは無効のまま。そこで使うなら、そのプロジェクトで `claude plugin enable memops@memops --scope local`（または `claude plugin uninstall memops@memops --scope local` で user の分に任せる）。今の状態は、そのプロジェクトのフォルダで `claude plugin list` を実行すると、範囲（Scope）と有効・無効（Status）が出る。
 
@@ -185,7 +185,7 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 
 ## 既に独自のフックを使っているプロジェクト
 
-`.claude/settings.json` に同じ種類のメモリーのフックがあると二重に動く。memops に移すなら、そちらの登録を外す。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
+`.claude/settings.json` に同じ種類のメモリーのフックがあると二重に動く。memops に移すなら、そちらの登録を外す。自前のフックを使い続けるなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local` を実行し、そこでだけ memops を止める。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
 
 ## テスト
 

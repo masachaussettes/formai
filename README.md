@@ -28,7 +28,7 @@ Install once for the whole PC. The memops hooks act only in projects that have `
 claude plugin install memops@memops --scope user
 ```
 
-If some projects on the PC already use their own memory hooks, use "Single project" below instead (the hooks would run twice).
+In a project whose own hooks read and write `.claude/memories/`, both sets of hooks would run. Run `claude plugin disable memops@memops --scope local` in that project folder to turn memops off there only (local settings take precedence over user settings).
 
 ### Single project (local scope)
 
@@ -74,7 +74,7 @@ claude plugin install memops@memops --scope project   # for the team: recorded i
 claude plugin install memops@memops --scope local     # only you: recorded in .claude/settings.local.json (not tracked by git)
 ```
 
-`--scope user` (the whole PC) also works (see [Quickstart](#all-projects-user-scope)). The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, if some projects on the PC already use their own memory hooks, a user-scope install makes them run twice, so install per project instead (see "Projects that already use their own hooks" below).
+`--scope user` (the whole PC) also works (see [Quickstart](#all-projects-user-scope)). The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, in a project whose own hooks read and write `.claude/memories/`, both would run, so disable memops in that project only (see "Projects that already use their own hooks" below).
 
 Scope settings take precedence in the order local → project → user. If memops is installed and disabled at local or project scope in a project, a user-scope install stays disabled there. To use it in that project, run `claude plugin enable memops@memops --scope local` there (or `claude plugin uninstall memops@memops --scope local` to leave it to the user-scope install). `claude plugin list`, run in the project folder, shows each install's Scope and Status.
 
@@ -185,7 +185,7 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 
 ## Projects that already use their own hooks
 
-If `.claude/settings.json` already registers memory hooks of the same kind, both run. To move to memops, remove those registrations. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
+If `.claude/settings.json` already registers memory hooks of the same kind, both run. To move to memops, remove those registrations. To keep your own hooks, run `claude plugin disable memops@memops --scope local` in that project folder to turn memops off there only. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
 
 ## Tests
 
