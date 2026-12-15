@@ -22,13 +22,13 @@ claude plugin marketplace add masachaussettes/formai
 
 ### 全プロジェクトで使う（user）
 
-PC 全体に一度入れる。memops のフックは `.claude/memories/` があるプロジェクトでだけ働くので、使わないプロジェクトの邪魔にはならない。
+PC 全体に一度入れる。memops のフックは、`/memops-init` を実行したプロジェクト（`.claude/memops.json` がある）でだけ働くので、ほかのプロジェクトの邪魔にはならない。
 
 ```
 claude plugin install memops@memops --scope user
 ```
 
-`.claude/memories/` を自前のフックで読み書きしているプロジェクトでは、memops のフックと二重に動く。そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local` を実行すると、そこでだけ memops が止まる（local の設定が user より優先されるため）。
+自前の記憶のフックを使うプロジェクトでは、`/memops-init` を実行しなければ memops は動かない。両方を使うなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local` を実行すると、そこでだけ memops が止まる（local の設定が user より優先されるため）。
 
 ### 1 つのプロジェクトだけで使う（local）
 
@@ -51,7 +51,7 @@ claude plugin install memops@memops --scope local
 ## 前提
 
 - Python 3.7 以上（標準ライブラリのみ）と git。
-  - Python が無いとフックは何もしない。memops を使うプロジェクトでは、SessionStart フックが「記憶を復元できなかった」と Claude に知らせるので、Claude からユーザーに伝わる。git が無くても動くが、session-log に git の状態が残らない。
+  - Python が無いとフックは何もしない。memops を使うプロジェクト（`.claude/memops.json` がある）では、SessionStart フックが「記憶を復元できなかった」と Claude に知らせるので、Claude からユーザーに伝わる。git が無くても動くが、session-log に git の状態が残らない。
 - Windows では Git Bash（Claude Code はフックを Git Bash で動かす。`core/run.sh` が `python3` → `python` → `py -3` の順に Python を探す）。
 - Claude Code と Codex のどちらか、または両方。
 
@@ -74,7 +74,10 @@ claude plugin install memops@memops --scope project   # チームで使う: .cla
 claude plugin install memops@memops --scope local     # 自分だけ: .claude/settings.local.json に記録される（git 管理外）
 ```
 
-`--scope user`（PC 全体）でも動く（[クイックスタート](#全プロジェクトで使うuser)）。フックは `.claude/memories/` があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。ただし、`.claude/memories/` を自前のフックで読み書きしているプロジェクトでは二重に動くので、そのプロジェクトでだけ memops を無効にする（下の「既に独自のフックを使っているプロジェクト」）。
+`--scope user`（PC 全体）でも動く（[クイックスタート](#全プロジェクトで使うuser)）。フックは `.claude/memops.json`（`/memops-init` が置く）があるプロジェクトでだけ働き、無いプロジェクトでは何もしない。`.claude/memops.json` を置いたプロジェクトで自前の記憶のフックも使っているなら、二重に動くので、どちらかを止める（下の「既に独自のフックを使っているプロジェクト」）。
+
+- `.claude/memops.json` がコミットされたあとに消されると、起動のたびに「memops が止まっている。`/memops-init` で戻る」と Claude に知らせる。memops をやめたのなら、そのプロジェクトで `claude plugin disable memops@memops --scope local` を実行すれば知らせも止まる。
+- 0.2 以前で入れて `.claude/memops.json` が無いプロジェクトは、`/memops-init` をもう一度実行する（既存のファイルは上書きしない）。
 
 範囲の設定は local → project → user の順に優先される。あるプロジェクトで local や project に入れて無効にしてあると、user で入れてもそのプロジェクトでは無効のまま。そこで使うなら、そのプロジェクトで `claude plugin enable memops@memops --scope local`（または `claude plugin uninstall memops@memops --scope local` で user の分に任せる）。今の状態は、そのプロジェクトのフォルダで `claude plugin list` を実行すると、範囲（Scope）と有効・無効（Status）が出る。
 
@@ -167,6 +170,8 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 
 | キー | 既定 | 意味 |
 |---|---|---|
+| `hooks` | `true` | `false` にすると、フック（記憶の復元・想起・保存・言語ガード）を止める。スキルは使える |
+| `dup_hook_warning` | `true` | `false` にすると、ほかの記憶のフックと二重かもしれない警告を出さない |
 | `reply_lang_guard` | `false` | `true` にすると、返答がほぼ英語のとき Stop フックで日本語に書き直させる |
 | `reply_lang` | `"ja"` | 返答の言語（今は ja だけ） |
 | `recall_max_items` | `12` | 1 回の想起で差し込む事項の上限 |
@@ -185,7 +190,11 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 
 ## 既に独自のフックを使っているプロジェクト
 
-`.claude/settings.json` に同じ種類のメモリーのフックがあると二重に動く。memops に移すなら、そちらの登録を外す。自前のフックを使い続けるなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local` を実行し、そこでだけ memops を止める。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
+`.claude/memops.json` のあるプロジェクトで、設定ファイルに同じ種類のメモリーのフックがあると二重に動く。起動・再開のときに、memops 以外の記憶らしいフック（`.claude/memories`・memory・recall・handoff などを含むコマンド）が設定ファイル（プロジェクトの `.claude/settings.json`・`.claude/settings.local.json`、`~/.claude/settings.json`）にあれば、Claude に「二重かもしれない」と知らせる。コマンドの文字列からの推測なので、スクリプトの中身や別のプラグインのフックは見えない。誤検出なら `"dup_hook_warning": false`。
+
+- memops に移すなら、そちらの登録を外す。
+- 自前のフックを使い続け、memops のスキルだけ使うなら、`.claude/memops.json` に `"hooks": false`（`/handoff`・`/takeover` は手動なので動く）。
+- memops を丸ごと止めるなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local`。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
 
 ## テスト
 
