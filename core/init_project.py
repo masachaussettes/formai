@@ -17,6 +17,7 @@
 - それ以外（JSON・HTML・記憶の事項・例・タスクの雛形）は、既にあって中身が違えば .memops-new を横に置く。
 """
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +35,7 @@ MARKED = {
     "CLAUDE.md": MD,
     "CONSTRAINTS.md": MD,
     "tasks/README.md": MD,
-    ".claude/memories/.gitignore": HASH,
+    ".claude/agent-memory/_memops/.gitignore": HASH,
 }
 
 
@@ -98,6 +99,38 @@ def archive(target, rel, stamp):
     shutil.copy2(target / rel, dst)
 
 
+OLD_MEM = ".claude/memories"          # 0.3 以前の記憶の場所（.claude/ の保護で AI が書けない）
+NEW_MEM = ".claude/agent-memory/_memops"
+
+
+def migrate(target):
+    """古い .claude/memories/ を新しい場所へ移す。git 管理下なら git mv。結果の文を返す。"""
+    old, new = target / OLD_MEM, target / NEW_MEM
+    if not old.is_dir():
+        return ""
+    if not (target / ".claude" / "memops.json").exists():  # memops 以外の仕組みの記憶かもしれない
+        return (f"{OLD_MEM}/ があるが、memops で入れたものか分からない（.claude/memops.json が無い）ので移していない。"
+                f"memops の記憶なら {NEW_MEM}/ へ手で移す。別の仕組みの記憶なら、そのまま残す")
+    if new.exists():
+        return (f"古い {OLD_MEM}/ と新しい {NEW_MEM}/ の両方がある。触っていない。"
+                f"中身を見比べて {NEW_MEM}/ にまとめ、{OLD_MEM}/ を消す")
+    new.parent.mkdir(parents=True, exist_ok=True)
+    tracked = subprocess.run(["git", "ls-files", "--", OLD_MEM], cwd=target, capture_output=True, text=True)
+    if tracked.returncode == 0 and tracked.stdout.strip():
+        r = subprocess.run(["git", "mv", OLD_MEM, NEW_MEM], cwd=target, capture_output=True, text=True)
+        if r.returncode == 0:
+            if old.is_dir():  # git 管理外のもの（session-log など）が残っていれば一緒に移す
+                for p in list(old.rglob("*")):
+                    if p.is_file():
+                        dst = new / p.relative_to(old)
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(p), str(dst))
+                shutil.rmtree(old, ignore_errors=True)
+            return f"記憶を {OLD_MEM}/ から {NEW_MEM}/ へ移した（git mv。コミットはしていない）"
+    shutil.move(str(old), str(new))
+    return f"記憶を {OLD_MEM}/ から {NEW_MEM}/ へ移した"
+
+
 def deploy(target, stamp=None):
     stamp = free_stamp(target, stamp or f"{datetime.now():%Y%m%d-%H%M%S}")
     created, appended, staged, same, broken = [], [], [], [], []
@@ -145,8 +178,11 @@ def main():
     if not target.is_dir():
         print(f"フォルダがない: {target}")
         sys.exit(1)
+    moved = migrate(target)
     created, appended, staged, same, broken, stamp = deploy(target)
     print(f"memops の雛形を配った: {target}")
+    if moved:
+        print(f"- {moved}")
     print(f"- 作った {len(created)} 件")
     for r in created:
         print(f"    {r.as_posix()}")

@@ -3,7 +3,7 @@
 標準入力: Claude Code のフック入力 JSON（transcript_path, trigger など）。
 手動実行（/handoff）: `run precompact.py --handoff`
   標準入力を読まず、~/.claude/projects/<リポジトリパス>/ の最新の *.jsonl を使う。
-出力先: .claude/memories/session-log/YYYYMMDD-HHMMSS.md（git 管理外）
+出力先: .claude/agent-memory/_memops/session-log/YYYYMMDD-HHMMSS.md（git 管理外）
 標準ライブラリのみ使用。失敗しても圧縮は止めない（常に exit 0）。
 """
 import json

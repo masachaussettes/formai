@@ -12,7 +12,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 1. **session-log を保存する**（会話の抜粋と git の状態。git 管理外）: `RUN precompact.py --handoff`。
    出力の `saved:` のパスと transcript が今のセッションのものかを確かめる。
 2. **変化点を洗い出す**: `git status`・`git diff --stat`・`git log --oneline -10`。合意した判断、途中で撤回した判断、保留の論点、次にやることを挙げる。済んだものと未着手を分ける。
-3. **now.md を上書きする**（`.claude/memories/now.md`）。書くのは 3 つだけ:
+3. **now.md を上書きする**（`.claude/agent-memory/_memops/now.md`）。書くのは 3 つだけ:
    - 現在の作業（ブランチ、どこまで済んだか）
    - 次の一手（新しいセッションで最初にやること。要約ではなく、判断に要る文脈そのもの）
    - 捨てた案（理由を一言）

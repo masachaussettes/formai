@@ -4,7 +4,7 @@
 
 An add-in that gives Claude Code and Codex the same way of working.
 
-- **Second brain**: memory lives in the repository under `.claude/memories/`. It is saved before compaction, restored at session start, and recalled by topic.
+- **Second brain**: memory lives in the repository under `.claude/agent-memory/_memops/`. It is saved before compaction, restored at session start, and recalled by topic.
 - **Session handoff**: `/handoff` → `/takeover`; consolidate with `/sleep`.
 - **Task gates**: `tasks/tNN-name/sNN-name/…` (recursive) with gates D/A/E/R.
 - **Role-separated agents**: planning, implementation, verification, a zero-context audit, and a "it was supposedly fixed" audit.
@@ -43,7 +43,7 @@ claude plugin install memops@memops --scope local
 Installing the plugin alone does not start memory or tasks. In Claude Code, in that project:
 
 1. Run `/reload-plugins` (or restart `claude`).
-2. Run `/memops-init` to deploy `AGENTS.md`, `.claude/memories/` and `tasks/`.
+2. Run `/memops-init` to deploy `AGENTS.md`, `.claude/agent-memory/_memops/` and `tasks/`.
 3. Fill in the `{{...}}` fields of `AGENTS.md` and commit the deployed files.
 
 From the next session on, memory is restored automatically. Run `/handoff` when you stop, and `/takeover` when you continue. Python 3.7+ is required (see [Requirements](#requirements)); for scopes, Codex and the details, see [Usage](#usage-in-any-project).
@@ -92,18 +92,18 @@ Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/in
 | `AGENTS.md` | Rules shared by Claude and Codex. Fill in the `{{...}}` fields |
 | `CLAUDE.md` | A single line: `@AGENTS.md` |
 | `CONSTRAINTS.md` | The list of constraints, each with its source |
-| `.claude/memories/` | facts.md, now.md, MEMORY.md, entities/ (session-log/ is not tracked by git) |
+| `.claude/agent-memory/_memops/` | facts.md, now.md, MEMORY.md, entities/ (session-log/ is not tracked by git) |
 | `.claude/memops.json` | Settings |
 | `tasks/` | Task templates (`_template/`) |
 
 Existing files are never overwritten:
-- `AGENTS.md`, `CLAUDE.md`, `CONSTRAINTS.md`, `tasks/README.md` and `.claude/memories/.gitignore` keep their content; the memops part is appended at the end between `<!-- memops:start -->` and `<!-- memops:end -->` (`# memops:start` / `# memops:end` in `.gitignore`). The original is first copied to `.arcv/<date-time>/` (not tracked by git). New copies of these files are created with the markers too. You may fill in the `{{...}}` fields inside the markers: running again never rewrites the marked part; if it differs from the template, a `*.memops-new` copy is placed next to the file instead.
+- `AGENTS.md`, `CLAUDE.md`, `CONSTRAINTS.md`, `tasks/README.md` and `.claude/agent-memory/_memops/.gitignore` keep their content; the memops part is appended at the end between `<!-- memops:start -->` and `<!-- memops:end -->` (`# memops:start` / `# memops:end` in `.gitignore`). The original is first copied to `.arcv/<date-time>/` (not tracked by git). New copies of these files are created with the markers too. You may fill in the `{{...}}` fields inside the markers: running again never rewrites the marked part; if it differs from the template, a `*.memops-new` copy is placed next to the file instead.
 - Other files (JSON, HTML, `MEMORY.md`, memory items and examples, task templates) are left alone and a `*.memops-new` copy is placed next to them for you to compare and merge.
 - Files with broken markers (only one of them, or more than one pair) and files that are not UTF-8 are not appended to; a `*.memops-new` copy is placed instead. An existing `*.memops-new` or archive folder is never overwritten: a `-2`, `-3`… suffix is added.
 
 Then:
 1. Fill in the `{{...}}` fields of `AGENTS.md` (project overview, the top of the decision priority, where Codex results go, the main branch name, data that must not be committed).
-2. Write in `.claude/memories/facts.md` the facts that cause real damage if unknown. Delete `entities/example.md` and `feedback-example.md` once real entities and items exist.
+2. Write in `.claude/agent-memory/_memops/facts.md` the facts that cause real damage if unknown. Delete `entities/example.md` and `feedback-example.md` once real entities and items exist.
 3. Commit the deployed files.
 
 ### 4. Daily use (Claude Code)
@@ -145,7 +145,7 @@ The project needs the templates from step 3 (especially AGENTS.md). Codex reads 
 | Tasks | `memops-task-ops` |
 | Reviewing a request from Claude (`tasks/codex-request-*.md`) | `memops-review` |
 
-Claude and Codex read and write the same `.claude/memories/` and `tasks/`.
+Claude and Codex read and write the same `.claude/agent-memory/_memops/` and `tasks/`.
 
 ### 6. Update
 
@@ -156,6 +156,8 @@ claude plugin update memops@memops --scope <the scope you installed with>   # us
 
 Without `--scope`, the most specific scope installed for the current project is updated (local, then project, then user); the output says which scope was updated. If memops is installed at more than one scope, update each. Then run `/reload-plugins` in running sessions (or restart them).
 
+Projects set up with 0.3 or earlier keep their memories in `.claude/memories/`. Claude Code treats `.claude/` as a protected path and asks before every AI write there (auto mode may block it, `claude -p` refuses it). From 0.4, memories live in `.claude/agent-memory/_memops/`, which is exempt (the `_` keeps it apart from subagent names). Run `/memops-init` again to move them (`git mv` if tracked; nothing is committed). Until then, each session start says the memories are in the old place, and the hooks stay off.
+
 For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again and changed files appear as `*.memops-new` next to yours (the marked part is not rewritten either).
 
 ### 7. Uninstall
@@ -164,7 +166,7 @@ For Codex, `git pull` in the memops clone and run `codex/install.py` again. Temp
 claude plugin uninstall memops@memops --scope <the scope you installed with>
 ```
 
-`.claude/memories/`, `AGENTS.md` and `tasks/` belong to the project and stay (delete them by hand if unwanted). For Codex, delete `.agents/skills/memops-*`.
+`.claude/agent-memory/_memops/`, `AGENTS.md` and `tasks/` belong to the project and stay (delete them by hand if unwanted). For Codex, delete `.agents/skills/memops-*`.
 
 ## Settings (`.claude/memops.json`)
 
@@ -194,7 +196,9 @@ In a project with `.claude/memops.json`, memory hooks of the same kind in the se
 
 - To move to memops, remove those registrations.
 - To keep your own hooks and use only the memops skills, set `"hooks": false` in `.claude/memops.json` (`/handoff` and `/takeover` are manual and still work).
-- To turn memops off entirely there, run `claude plugin disable memops@memops --scope local` in that project folder. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
+- To turn memops off entirely there, run `claude plugin disable memops@memops --scope local` in that project folder.
+
+If your own system uses `.claude/memories/`, `/memops-init` does not move it (without `.claude/memops.json` it cannot tell whether it belongs to memops). The memory format (frontmatter, entities, facts, now) is the same, so to switch to memops, move its contents to `.claude/agent-memory/_memops/` by hand.
 
 ## Tests
 

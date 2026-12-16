@@ -57,6 +57,15 @@ def stopped_note():
             " `claude plugin disable memops@memops --scope local` を実行すればこの知らせも止まる。")
 
 
+def old_place_note():
+    """memops.json はあるが、記憶が 0.3 以前の .claude/memories/ のままのときの知らせ。"""
+    if CONFIG_PATH.exists() and not MEM.exists() and (ROOT / ".claude" / "memories").is_dir():
+        return ("memops: 記憶が古い場所（.claude/memories/）にあるため、memops のフックが止まっている。"
+                "ユーザーに伝えること。/memops-init を実行すると .claude/agent-memory/_memops/ へ移す"
+                "（.claude/ の保護で AI が記憶を書けないのを避けるため。既存のファイルは上書きしない）。")
+    return ""
+
+
 def other_memory_hooks():
     """設定ファイルのフックのうち、memops 以外で記憶らしいもの（推測）。"""
     files = [ROOT / ".claude" / "settings.json", ROOT / ".claude" / "settings.local.json",
@@ -85,7 +94,7 @@ def main():
         except (ValueError, OSError):
             source = ""
     if not takeover and not hooks_on():
-        note = stopped_note()  # memops.json が消されて止まっているなら知らせる
+        note = stopped_note() or old_place_note()  # 止まっている・古い場所のままなら知らせる
         if note:
             sys.stdout.reconfigure(encoding="utf-8")
             print(note)
@@ -101,7 +110,7 @@ def main():
     parts = ["# 文脈の復元（memops SessionStart / takeover）"]
     facts = read(MEM / "facts.md", limit=8000)
     if facts:
-        parts += ["## 既知の事実（.claude/memories/facts.md、必ず守る）", facts, ""]
+        parts += ["## 既知の事実（.claude/agent-memory/_memops/facts.md、必ず守る）", facts, ""]
     if source == "clear":
         parts += ["/clear の直後です。会話の文脈は引き継がず、既知の事実だけを踏まえること。"]
         sys.stdout.reconfigure(encoding="utf-8")
@@ -114,13 +123,13 @@ def main():
     if source == "startup":
         parts += ["新しいセッションの開始です。以下のメモリーを踏まえること。", ""]
         if now:
-            parts += ["## 作業中のメモ（.claude/memories/now.md）", now, ""]
+            parts += ["## 作業中のメモ（.claude/agent-memory/_memops/now.md）", now, ""]
     else:
         head = "新しいセッションへの切り替え（/takeover）です。" if takeover else "圧縮または再開の直後です。"
         parts += [head + "以下を踏まえて作業を続けること。"
                   "詳しい経緯が必要なら session-log と handover を Read すること。", ""]
         if now:
-            parts += ["## 作業中のメモ（.claude/memories/now.md）", now, ""]
+            parts += ["## 作業中のメモ（.claude/agent-memory/_memops/now.md）", now, ""]
         hos = sorted(MEM.glob("handover-*.md"))
         if hos:
             parts += [f"## 最新の引き継ぎ（{hos[-1].name}）", read(hos[-1]) or "", ""]
@@ -140,7 +149,7 @@ def main():
                       *[f"- {d}" for d in dups], ""]
     idx = read(MEM / "MEMORY.md", limit=12000)
     if idx:
-        parts += ["## メモリー索引（.claude/memories/MEMORY.md）", idx]
+        parts += ["## メモリー索引（.claude/agent-memory/_memops/MEMORY.md）", idx]
     sys.stdout.reconfigure(encoding="utf-8")
     print("\n".join(parts))
 

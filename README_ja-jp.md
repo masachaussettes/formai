@@ -6,7 +6,7 @@ English README: [README.md](./README.md)
 
 Claude Code と Codex で同じ運用を使うためのアドイン。
 
-- **セカンドブレイン**: メモリーをリポジトリの `.claude/memories/` に置き、圧縮の前に保存し、起動時に復元し、話題に合わせて思い出す
+- **セカンドブレイン**: メモリーをリポジトリの `.claude/agent-memory/_memops/` に置き、圧縮の前に保存し、起動時に復元し、話題に合わせて思い出す
 - **セッションの引き継ぎ**: `/handoff` → `/takeover`、整理は `/sleep`
 - **タスクの関門**: `tasks/tNN-名前/sNN-名前/…`（再帰的）と D/A/E/R
 - **役割を分けたエージェント**: 計画・実装・検証・文脈なしの監査・「直ったはず」の監査
@@ -43,7 +43,7 @@ claude plugin install memops@memops --scope local
 プラグインを入れただけでは記憶もタスクも動かない。使うプロジェクトの Claude Code で:
 
 1. `/reload-plugins` を実行する（または `claude` を起動し直す）。
-2. `/memops-init` を実行し、`AGENTS.md`・`.claude/memories/`・`tasks/` を配る。
+2. `/memops-init` を実行し、`AGENTS.md`・`.claude/agent-memory/_memops/`・`tasks/` を配る。
 3. `AGENTS.md` の `{{...}}` を埋め、配られたファイルをコミットする。
 
 次のセッションからは、記憶が自動で復元される。区切りで `/handoff`、続きは `/takeover`。Python 3.7 以上が必要（[前提](#前提)）。スコープの選び方や Codex での使い方などの詳細は [使い方](#使い方任意のプロジェクトで) を参照。
@@ -92,18 +92,18 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 | `AGENTS.md` | Claude と Codex に共通の規則。`{{...}}` を埋める |
 | `CLAUDE.md` | `@AGENTS.md` の 1 行 |
 | `CONSTRAINTS.md` | 守る制約の一覧（出典付き） |
-| `.claude/memories/` | facts.md・now.md・MEMORY.md・entities/（session-log/ は git 管理外） |
+| `.claude/agent-memory/_memops/` | facts.md・now.md・MEMORY.md・entities/（session-log/ は git 管理外） |
 | `.claude/memops.json` | 設定 |
 | `tasks/` | タスクの雛形（`_template/`） |
 
 既にあるファイルは上書きしない。
-- `AGENTS.md`・`CLAUDE.md`・`CONSTRAINTS.md`・`tasks/README.md`・`.claude/memories/.gitignore` は、元の内容を残し、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分を足す。変える前に、元のファイルを `.arcv/<日時>/` に退避する（git 管理外）。新しく作るときも区切りで囲む。区切りの中の `{{...}}` の欄は埋めてよい。もう一度実行しても区切りの中は書き換えず、雛形と違えば横に `*.memops-new` を置く。
+- `AGENTS.md`・`CLAUDE.md`・`CONSTRAINTS.md`・`tasks/README.md`・`.claude/agent-memory/_memops/.gitignore` は、元の内容を残し、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分を足す。変える前に、元のファイルを `.arcv/<日時>/` に退避する（git 管理外）。新しく作るときも区切りで囲む。区切りの中の `{{...}}` の欄は埋めてよい。もう一度実行しても区切りの中は書き換えず、雛形と違えば横に `*.memops-new` を置く。
 - それ以外（JSON・HTML・`MEMORY.md`・記憶の事項や例・タスクの雛形）は触らず、横に `*.memops-new` を置く。見比べて取り込む。
 - 区切りが壊れている（片方だけ・2 組以上）ファイルと、UTF-8 で読めないファイルは、追記せずに `*.memops-new` を置く。前の `*.memops-new` や退避先が残っていれば、上書きせず `-2` などを付けた別名にする。
 
 続けて:
 1. `AGENTS.md` の `{{...}}`（プロジェクトの概要、判断の優先順位の 1 位、Codex の結果の置き場所、main ブランチの名前、コミットしないデータ）を埋める。
-2. `.claude/memories/facts.md` に「知らないと実害が出る事実」を書く。`entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
+2. `.claude/agent-memory/_memops/facts.md` に「知らないと実害が出る事実」を書く。`entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
 3. 配ったものをコミットする。
 
 ### 4. 毎日の使い方（Claude Code）
@@ -145,7 +145,7 @@ python <memops を置く場所>/codex/install.py                 # または PC 
 | タスク | `memops-task-ops` |
 | Claude からの依頼（`tasks/codex-request-*.md`）をレビューする | `memops-review` |
 
-Claude と Codex は同じ `.claude/memories/` と `tasks/` を読み書きする。
+Claude と Codex は同じ `.claude/agent-memory/_memops/` と `tasks/` を読み書きする。
 
 ### 6. 更新する
 
@@ -156,6 +156,8 @@ claude plugin update memops@memops --scope <入れたときのスコープ>   # 
 
 `--scope` を省くと、今のフォルダのプロジェクトで入っている範囲のうち、いちばん狭いもの（local → project → user の順）を更新する。表示に、どの範囲を更新したかが出る。範囲ごとに入っていれば、それぞれ更新する。更新したら、起動中のセッションで `/reload-plugins` を実行する（または起動し直す）。
 
+0.3 以前で入れたプロジェクトは、記憶が `.claude/memories/` にある。Claude Code は `.claude/` を保護された場所として扱い、AI がそこへ書くたびに確認を求める（auto では止まることがあり、`claude -p` では拒否される）。0.4 からは、保護の例外になっている `.claude/agent-memory/_memops/` に置く（`_` はサブエージェントの名前と重ならないため）。`/memops-init` をもう一度実行すると移す（git 管理下なら `git mv`。コミットはしない）。移すまでは、起動のたびに「古い場所にある」と知らせ、フックは止まる。
+
 Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる（区切りの中も書き換えない）。
 
 ### 7. 外す
@@ -164,7 +166,7 @@ Codex 側は、clone した memops で `git pull` し、`codex/install.py` を�
 claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 ```
 
-`.claude/memories/`・`AGENTS.md`・`tasks/` はプロジェクトのものなので残る（要らなければ手で消す）。Codex 側は `.agents/skills/memops-*` を消す。
+`.claude/agent-memory/_memops/`・`AGENTS.md`・`tasks/` はプロジェクトのものなので残る（要らなければ手で消す）。Codex 側は `.agents/skills/memops-*` を消す。
 
 ## 設定（`.claude/memops.json`）
 
@@ -194,7 +196,9 @@ claude plugin uninstall memops@memops --scope <入れたときのスコープ>
 
 - memops に移すなら、そちらの登録を外す。
 - 自前のフックを使い続け、memops のスキルだけ使うなら、`.claude/memops.json` に `"hooks": false`（`/handoff`・`/takeover` は手動なので動く）。
-- memops を丸ごと止めるなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local`。メモリーの形（frontmatter・entities・facts・now）は同じなので、`.claude/memories/` はそのまま使える。
+- memops を丸ごと止めるなら、そのプロジェクトのフォルダで `claude plugin disable memops@memops --scope local`。
+
+自前の仕組みが `.claude/memories/` を使っていても、`/memops-init` はそれを移さない（`.claude/memops.json` が無いため、memops のものか分からない）。メモリーの形（frontmatter・entities・facts・now）は同じなので、memops に移すなら中身を `.claude/agent-memory/_memops/` へ手で移せばそのまま使える。
 
 ## テスト
 

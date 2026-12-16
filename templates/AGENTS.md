@@ -26,7 +26,7 @@
 - 指示の範囲を越えない。既存のファイルは上書きせず、新しい名前で作る（ユーザーの指示があれば別）。
 
 ## 4. メモリー（セカンドブレイン）
-- メモリーの正本は `.claude/memories/`（git 管理）。グローバルの自動メモリーには書かない（`/memory-migrate` で移す）。
+- メモリーの正本は `.claude/agent-memory/_memops/`（git 管理）。グローバルの自動メモリーには書かない（`/memory-migrate` で移す）。
 - `facts.md`: 知らないと実害が出る事実。30 行程度。毎回読み込まれる。
 - `now.md`: 区切りごとに上書きする。書くのは「現在の作業・次の一手・捨てた案」だけ。
 - 事項: 1 ファイル 1 事項。frontmatter に `name`・`description`・`about`（実体）・`depends_on`・`supersedes`・`status`（current / history / rejected）。古い判断は消さず history にする。
