@@ -92,7 +92,8 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 | `AGENTS.md` | Claude と Codex に共通の規則。`{{...}}` を埋める |
 | `CLAUDE.md` | `@AGENTS.md` の 1 行 |
 | `CONSTRAINTS.md` | 守る制約の一覧（出典付き） |
-| `.claude/agent-memory/_memops/` | facts.md・now.md・MEMORY.md・entities/（session-log/ は git 管理外） |
+| `.claude/agent-memory/_memops/` | facts.md・now.md・MEMORY.md・事項（session-log/ は git 管理外） |
+| `.claude/agent-memory/_memops-entities/` | 実体（`aliases` を持つ `*.md`） |
 | `.claude/memops.json` | 設定 |
 | `tasks/` | タスクの雛形（`_template/`） |
 
@@ -103,7 +104,7 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 
 続けて:
 1. `AGENTS.md` の `{{...}}`（プロジェクトの概要、判断の優先順位の 1 位、Codex の結果の置き場所、main ブランチの名前、コミットしないデータ）を埋める。
-2. `.claude/agent-memory/_memops/facts.md` に「知らないと実害が出る事実」を書く。`entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
+2. `.claude/agent-memory/_memops/facts.md` に「知らないと実害が出る事実」を書く。`_memops-entities/example.md` と `feedback-example.md` は、実際の実体と事項ができたら消す。
 3. 配ったものをコミットする。
 
 ### 4. 毎日の使い方（Claude Code）
@@ -112,7 +113,7 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 |---|---|---|
 | セッションの開始・圧縮の後・再開 | facts.md・now.md・索引（圧縮の後は handover と session-log も）が読み込まれる | 自動（SessionStart） |
 | `/clear` の後 | facts.md だけが読み込まれる（会話の文脈は戻さない） | 自動（SessionStart） |
-| 話題に実体の語（`entities/*.md` の `aliases`）が出たとき | 関係する事項が差し込まれる | 自動（UserPromptSubmit） |
+| 話題に実体の語（`_memops-entities/*.md` の `aliases`）が出たとき | 関係する事項が差し込まれる | 自動（UserPromptSubmit） |
 | 圧縮の直前 | 会話の抜粋と git の状態を session-log に保存 | 自動（PreCompact） |
 | 区切り・終わるとき | `/handoff`（now.md を書き直し、必要なら事項・handover を書く） | 手動 |
 | 新しいセッションで続けるとき | `/takeover` | 手動 |
@@ -157,6 +158,8 @@ claude plugin update memops@memops --scope <入れたときのスコープ>   # 
 `--scope` を省くと、今のフォルダのプロジェクトで入っている範囲のうち、いちばん狭いもの（local → project → user の順）を更新する。表示に、どの範囲を更新したかが出る。範囲ごとに入っていれば、それぞれ更新する。更新したら、起動中のセッションで `/reload-plugins` を実行する（または起動し直す）。
 
 0.3 以前で入れたプロジェクトは、記憶が `.claude/memories/` にある。Claude Code は `.claude/` を保護された場所として扱い、AI がそこへ書くたびに確認を求める（auto では止まることがあり、`claude -p` では拒否される）。0.4 からは、保護の例外になっている `.claude/agent-memory/_memops/` に置く（`_` はサブエージェントの名前と重ならないため）。`/memops-init` をもう一度実行すると移す（git 管理下なら `git mv`。コミットはしない）。移すまでは、起動のたびに「古い場所にある」と知らせ、フックは止まる。
+
+保護の例外は `.claude/agent-memory/<名前>/` の直下の Markdown だけで、サブフォルダには効かない。そのため 0.4.1 からは、実体を専用のフォルダ `.claude/agent-memory/_memops-entities/` に置く（0.4.0 では `_memops/entities/` にあり、`/sleep` が実体を書けなかった）。`/memops-init` が移し、MEMORY.md の古い場所の説明も直す。
 
 Codex 側は、clone した memops で `git pull` し、`codex/install.py` をもう一度実行する。雛形の更新はプロジェクトに自動では入らない。`/memops-init` をもう一度実行すると、変わったファイルが `*.memops-new` として横に置かれる（区切りの中も書き換えない）。
 

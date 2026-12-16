@@ -92,7 +92,8 @@ Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/in
 | `AGENTS.md` | Rules shared by Claude and Codex. Fill in the `{{...}}` fields |
 | `CLAUDE.md` | A single line: `@AGENTS.md` |
 | `CONSTRAINTS.md` | The list of constraints, each with its source |
-| `.claude/agent-memory/_memops/` | facts.md, now.md, MEMORY.md, entities/ (session-log/ is not tracked by git) |
+| `.claude/agent-memory/_memops/` | facts.md, now.md, MEMORY.md, items (session-log/ is not tracked by git) |
+| `.claude/agent-memory/_memops-entities/` | entities (`*.md` with `aliases`) |
 | `.claude/memops.json` | Settings |
 | `tasks/` | Task templates (`_template/`) |
 
@@ -103,7 +104,7 @@ Existing files are never overwritten:
 
 Then:
 1. Fill in the `{{...}}` fields of `AGENTS.md` (project overview, the top of the decision priority, where Codex results go, the main branch name, data that must not be committed).
-2. Write in `.claude/agent-memory/_memops/facts.md` the facts that cause real damage if unknown. Delete `entities/example.md` and `feedback-example.md` once real entities and items exist.
+2. Write in `.claude/agent-memory/_memops/facts.md` the facts that cause real damage if unknown. Delete `_memops-entities/example.md` and `feedback-example.md` once real entities and items exist.
 3. Commit the deployed files.
 
 ### 4. Daily use (Claude Code)
@@ -112,7 +113,7 @@ Then:
 |---|---|---|
 | Session start, after compaction, on resume | facts.md, now.md and the index are loaded (after compaction also the handover and session-log) | Automatic (SessionStart) |
 | After `/clear` | Only facts.md is loaded (the conversation context is not restored) | Automatic (SessionStart) |
-| An entity word (`aliases` in `entities/*.md`) appears in your prompt | Related memory items are injected | Automatic (UserPromptSubmit) |
+| An entity word (`aliases` in `_memops-entities/*.md`) appears in your prompt | Related memory items are injected | Automatic (UserPromptSubmit) |
 | Just before compaction | An excerpt of the conversation and the git state are saved to session-log | Automatic (PreCompact) |
 | At a break or when finishing | `/handoff` (rewrites now.md; writes items or a handover if needed) | Manual |
 | Continuing in a new session | `/takeover` | Manual |
@@ -157,6 +158,8 @@ claude plugin update memops@memops --scope <the scope you installed with>   # us
 Without `--scope`, the most specific scope installed for the current project is updated (local, then project, then user); the output says which scope was updated. If memops is installed at more than one scope, update each. Then run `/reload-plugins` in running sessions (or restart them).
 
 Projects set up with 0.3 or earlier keep their memories in `.claude/memories/`. Claude Code treats `.claude/` as a protected path and asks before every AI write there (auto mode may block it, `claude -p` refuses it). From 0.4, memories live in `.claude/agent-memory/_memops/`, which is exempt (the `_` keeps it apart from subagent names). Run `/memops-init` again to move them (`git mv` if tracked; nothing is committed). Until then, each session start says the memories are in the old place, and the hooks stay off.
+
+The exemption covers only Markdown directly inside `.claude/agent-memory/<name>/`, not subfolders. So from 0.4.1, entities live in their own folder `.claude/agent-memory/_memops-entities/` (in 0.4.0 they were in `_memops/entities/`, where `/sleep` could not write them). `/memops-init` moves them and fixes the old location note in MEMORY.md.
 
 For Codex, `git pull` in the memops clone and run `codex/install.py` again. Template updates do not reach projects automatically: run `/memops-init` again and changed files appear as `*.memops-new` next to yours (the marked part is not rewritten either).
 

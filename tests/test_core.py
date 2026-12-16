@@ -250,6 +250,37 @@ def check_migrate(base):
     assert "両方がある" in out and (old / "facts.md").exists(), out
 
 
+def check_entities_move(base):
+    """0.4 の _memops/entities/ を /memops-init が _memops-entities/ へ移し、MEMORY.md の古い説明も直す。"""
+    p = base / "ent-04"
+    p.mkdir()
+    git = lambda *a: subprocess.run(["git", *a], cwd=p, capture_output=True, text=True, check=True)
+    git("init", "-q")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    run("init_project.py", p)
+    mem, ent = p / ".claude/agent-memory/_memops", p / ".claude/agent-memory/_memops-entities"
+    assert (ent / "example.md").exists() and not (mem / "entities").exists()
+    shutil.move(str(ent), str(mem / "entities"))  # 0.4 の形に戻す
+    idx = mem / "MEMORY.md"
+    idx.write_text(idx.read_text(encoding="utf-8").replace(
+        "正本は `.claude/agent-memory/_memops/`", "正本は `.claude/memories/`"), encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "v0.4")
+    out = run("session_start.py", p, json.dumps({"source": "startup"}))
+    assert "_memops-entities" in out and "/memops-init" in out, out
+    out = run("init_project.py", p)
+    assert "実体を" in out and "git mv" in out and "古い場所の説明を書き換えた" in out, out
+    assert (ent / "example.md").exists() and not (mem / "entities").exists()
+    assert ".claude/memories" not in idx.read_text(encoding="utf-8")
+    assert "実体が古い場所" not in run("session_start.py", p, json.dumps({"source": "startup"}))
+    r = run("recall.py", p, json.dumps({"prompt": "example を直して", "session_id": "e"}))
+    assert "feedback-example" in r, r
+    run("build_index.py", p)
+    assert "../_memops-entities/example.md" in idx.read_text(encoding="utf-8")
+    assert "問題 0 件" in run("build_index.py", p, "", "--check")
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -329,6 +360,7 @@ def main():
         check_init_edge(Path(d))
         check_activation(Path(d))
         check_migrate(Path(d))
+        check_entities_move(Path(d))
     print("OK: all memops core checks passed")
 
 

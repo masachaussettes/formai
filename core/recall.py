@@ -1,6 +1,6 @@
 """UserPromptSubmit フック: プロンプトに出た実体の語から、関連するメモリーを文脈へ差し込む（連想想起）。
 
-1. entities/*.md の name と aliases をプロンプトと照らす（2 文字以上は部分一致、1 文字は英字の単独語のみ）
+1. _memops-entities/*.md の name と aliases をプロンプトと照らす（2 文字以上は部分一致、1 文字は英字の単独語のみ）
 2. その実体を about に持つ現行（status: current）の事項を集める
 3. それらに 1 歩でつながる事項（depends_on・[[ ]]・逆向き）を足す
 4. 同じセッションで差し込み済みの事項は省く（session-log/.recall-<session>.json、git 管理外）

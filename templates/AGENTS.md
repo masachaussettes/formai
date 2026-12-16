@@ -26,11 +26,11 @@
 - 指示の範囲を越えない。既存のファイルは上書きせず、新しい名前で作る（ユーザーの指示があれば別）。
 
 ## 4. メモリー（セカンドブレイン）
-- メモリーの正本は `.claude/agent-memory/_memops/`（git 管理）。グローバルの自動メモリーには書かない（`/memory-migrate` で移す）。
+- メモリーの正本は `.claude/agent-memory/_memops/`（git 管理）。書くときは Write・Edit を使い、シェルで `.claude/` の中へ `cd` しない（移ると保護の例外が効かず、書き込みが拒否される）。グローバルの自動メモリーには書かない（`/memory-migrate` で移す）。
 - `facts.md`: 知らないと実害が出る事実。30 行程度。毎回読み込まれる。
 - `now.md`: 区切りごとに上書きする。書くのは「現在の作業・次の一手・捨てた案」だけ。
 - 事項: 1 ファイル 1 事項。frontmatter に `name`・`description`・`about`（実体）・`depends_on`・`supersedes`・`status`（current / history / rejected）。古い判断は消さず history にする。
-- `entities/*.md`: 実体と `aliases`（想起の手がかり語）。
+- `../_memops-entities/*.md`（`.claude/agent-memory/_memops-entities/`）: 実体と `aliases`（想起の手がかり語）。
 - 叱責・指摘は feedback 型の事項にする。本文は「経緯 / **Why:** / **How to apply:**」。
 - セッションの切り替えは `/handoff` → `/takeover`。整理は `/sleep`。
 - Codex: セッションの最初に `memops-takeover` スキルを使う（フックが無いため）。

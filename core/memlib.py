@@ -1,7 +1,7 @@
 """メモリー（.claude/agent-memory/_memops/）をグラフとして読む共通ライブラリ。標準ライブラリのみ。
 
 ノードは 2 種類:
-- 実体（entities/*.md）: 車両・計測点・時計・構成など。frontmatter に aliases（想起の手がかり語）
+- 実体（../_memops-entities/*.md）: 車両・計測点・時計・構成など。frontmatter に aliases（想起の手がかり語）
 - 事項（*.md）: 1 ファイル 1 事項のメモリー。frontmatter の関係で実体・他の事項とつながる
 
 frontmatter のキー（トップレベルでも metadata: の下でもよい）:
@@ -58,7 +58,7 @@ def config():
     except (OSError, ValueError):
         pass
     return cfg
-ENT = MEM / "entities"
+ENT = MEM.parent / "_memops-entities"   # 直下に置く（.claude/ の保護の除外は agent-memory/<名前>/ の直下だけ）
 LOG_DIR = MEM / "session-log"
 
 
@@ -86,7 +86,7 @@ class Node:
 
     @property
     def rel(self):
-        return self.path.relative_to(MEM).as_posix()
+        return Path(os.path.relpath(self.path, MEM)).as_posix()
 
 
 def _val(v):

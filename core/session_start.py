@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from memlib import CONFIG_PATH, LOG_DIR, MEM, ROOT, config, hooks_on  # noqa: E402
+from memlib import CONFIG_PATH, ENT, LOG_DIR, MEM, ROOT, config, hooks_on  # noqa: E402
 
 
 def read(p, limit=6000):
@@ -63,6 +63,14 @@ def old_place_note():
         return ("memops: 記憶が古い場所（.claude/memories/）にあるため、memops のフックが止まっている。"
                 "ユーザーに伝えること。/memops-init を実行すると .claude/agent-memory/_memops/ へ移す"
                 "（.claude/ の保護で AI が記憶を書けないのを避けるため。既存のファイルは上書きしない）。")
+    return ""
+
+
+def old_entities_note():
+    """実体が 0.4 の _memops/entities/ のままのときの知らせ（サブフォルダは .claude/ の保護で書けない）。"""
+    if (MEM / "entities").is_dir() and not ENT.exists():
+        return ("※ 実体が古い場所（.claude/agent-memory/_memops/entities/）にあり、/sleep で実体を書けない。"
+                "ユーザーに伝えること。/memops-init を実行すると .claude/agent-memory/_memops-entities/ へ移す。")
     return ""
 
 
@@ -116,6 +124,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
         print("\n".join(parts))
         return
+    if source in ("startup", "resume") and old_entities_note():
+        parts += [old_entities_note(), ""]
     n = unslept()
     if n >= int(config()["sleep_suggest_after_logs"]):
         parts += [f"※ 未整理の session-log が {n} 件ある。区切りでユーザーに /sleep を勧めること。", ""]

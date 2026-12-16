@@ -57,7 +57,7 @@ def check(ents, items):
     for n in items.values():
         for e in n.about:
             if e not in ents:
-                probs.append(f"{n.rel}: about の実体 '{e}' が entities/ にない")
+                probs.append(f"{n.rel}: about の実体 '{e}' が _memops-entities/ にない")
         for k in ("depends_on", "supersedes"):
             for x in getattr(n, k):
                 if x not in items:

@@ -131,6 +131,47 @@ def migrate(target):
     return f"記憶を {OLD_MEM}/ から {NEW_MEM}/ へ移した"
 
 
+OLD_ENT = NEW_MEM + "/entities"        # 0.4 の実体の場所（サブフォルダは .claude/ の保護から外れない）
+NEW_ENT = ".claude/agent-memory/_memops-entities"
+OLD_NOTE = "正本は `.claude/memories/`"
+
+
+def migrate_entities(target):
+    """_memops/entities/ を _memops-entities/ へ移し、MEMORY.md の古い場所の説明を直す。結果の文のリストを返す。"""
+    out = []
+    old, new = target / OLD_ENT, target / NEW_ENT
+    if old.is_dir():
+        if new.exists():
+            out.append(f"古い {OLD_ENT}/ と新しい {NEW_ENT}/ の両方がある。触っていない。"
+                       f"中身を見比べて {NEW_ENT}/ にまとめ、{OLD_ENT}/ を消す")
+        else:
+            tracked = subprocess.run(["git", "ls-files", "--", OLD_ENT], cwd=target, capture_output=True, text=True)
+            how = ""
+            if tracked.returncode == 0 and tracked.stdout.strip() and subprocess.run(
+                    ["git", "mv", OLD_ENT, NEW_ENT], cwd=target, capture_output=True).returncode == 0:
+                how = "（git mv。コミットはしていない）"
+                if old.is_dir():  # git 管理外のものが残っていれば一緒に移す
+                    for p in list(old.rglob("*")):
+                        if p.is_file():
+                            dst = new / p.relative_to(old)
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.move(str(p), str(dst))
+                    shutil.rmtree(old, ignore_errors=True)
+            else:
+                shutil.move(str(old), str(new))
+            out.append(f"実体を {OLD_ENT}/ から {NEW_ENT}/ へ移した{how}")
+    idx = target / NEW_MEM / "MEMORY.md"
+    if idx.exists():
+        try:
+            text = idx.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            text = ""
+        if OLD_NOTE in text:
+            idx.write_bytes(text.replace(OLD_NOTE, f"正本は `{NEW_MEM}/`（実体は `{NEW_ENT}/`）").encode("utf-8"))
+            out.append(f"{NEW_MEM}/MEMORY.md の古い場所の説明を書き換えた")
+    return out
+
+
 def deploy(target, stamp=None):
     stamp = free_stamp(target, stamp or f"{datetime.now():%Y%m%d-%H%M%S}")
     created, appended, staged, same, broken = [], [], [], [], []
@@ -178,11 +219,11 @@ def main():
     if not target.is_dir():
         print(f"フォルダがない: {target}")
         sys.exit(1)
-    moved = migrate(target)
+    moved = [m for m in [migrate(target)] if m] + migrate_entities(target)
     created, appended, staged, same, broken, stamp = deploy(target)
     print(f"memops の雛形を配った: {target}")
-    if moved:
-        print(f"- {moved}")
+    for m in moved:
+        print(f"- {m}")
     print(f"- 作った {len(created)} 件")
     for r in created:
         print(f"    {r.as_posix()}")

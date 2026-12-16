@@ -11,7 +11,7 @@ description: セカンドブレインの整理（睡眠による記憶の固定�
 Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、PowerShell では `& "<Base directory>\..\..\core\run.cmd" <script.py> [引数]`。以下では `RUN <script.py>` と書く。
 
 ## 構造（core/memlib.py の冒頭に定義）
-- 実体 `.claude/agent-memory/_memops/entities/*.md`: プロジェクトの主要な「もの」。`aliases` が想起フックの手がかり語
+- 実体 `.claude/agent-memory/_memops-entities/*.md`: プロジェクトの主要な「もの」。`aliases` が想起フックの手がかり語
 - 事項 `.claude/agent-memory/_memops/*.md`: 1 ファイル 1 事項。frontmatter に `about`（実体）・`depends_on`・`supersedes`・`status`（current / history / rejected）
 - `facts.md`: 知らないと実害が出る事実の短い一覧。起動のたびに読み込まれる（30 行程度）
 - `MEMORY.md` の AUTO-INDEX 部分は build_index.py が生成する
@@ -26,7 +26,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
    - 叱責・指摘（→ feedback 型の事項。「経緯 / Why / How to apply」。必要なら facts.md）
 4. **事項へ移す**:
    - 既存の事項があれば更新する。なければ新しい事項を作る（1 ファイル 1 事項）。
-   - 必ず `about` を付ける。合う実体がなければ `entities/` に作る（aliases は実際にユーザーが使う語）。
+   - 必ず `about` を付ける。合う実体がなければ `.claude/agent-memory/_memops-entities/` に作る（aliases は実際にユーザーが使う語）。
    - 前の判断を置き換えるなら、新しい事項に `supersedes: [旧 name]`、旧事項は `status: history`（**消さない**）。
    - 1 つの事項に経緯が積み重なっていたら、現行の判断を先頭に残し、経緯は別の history 事項へ分ける。
 5. **facts.md を見直す**: 新しく「知らないと実害が出る」事実があれば足す。置き換わった事実は直す。
@@ -36,6 +36,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 9. **印を付ける**: ユーザーが了承したら `RUN sleep_prep.py --done`。コミット・push はユーザーの了承を得てから。
 
 ## 注意
+- 記憶は Write・Edit でプロジェクトのフォルダから書く。シェルで `cd .claude/...` と `.claude/` の中へ移らない（移った後は、保護の例外の `.claude/agent-memory/` でも書き込みが拒否される）。シェルでの書き込み（`cat >` など）もしない。
 - 推測で事実を作らない。根拠がないことは書かない。推測は「推測」と書く。
 - session-log の中身（会話の抜粋）をそのまま事項に貼らない。要点だけを書く。
 - 判断の優先順位（AGENTS.md §2）に反する「判断」を事項にしない。

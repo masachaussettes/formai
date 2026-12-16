@@ -27,5 +27,6 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 6. ユーザーに、新しいセッションで `/takeover` を実行するよう伝える。未コミットの変更があれば併記する。
 
 ## 注意
+- 記憶は Write・Edit でプロジェクトのフォルダから書く。シェルで `cd .claude/...` と `.claude/` の中へ移らない（移った後は、保護の例外の `.claude/agent-memory/` でも書き込みが拒否される）。シェルでの書き込み（`cat >` など）もしない。
 - session-log は会話の抜粋を含むため外に出さない。
 - 別の PC へ移るときは session-log は運ばれない。now.md と handover を push しておく。
