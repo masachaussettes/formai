@@ -1,4 +1,4 @@
-"""メモリー（.claude/memories/）をグラフとして読む共通ライブラリ。標準ライブラリのみ。
+"""メモリー（.claude/agent-memory/_memops/）をグラフとして読む共通ライブラリ。標準ライブラリのみ。
 
 ノードは 2 種類:
 - 実体（entities/*.md）: 車両・計測点・時計・構成など。frontmatter に aliases（想起の手がかり語）
@@ -37,7 +37,7 @@ def project_root():
 
 
 ROOT = project_root()
-MEM = ROOT / ".claude" / "memories"
+MEM = ROOT / ".claude" / "agent-memory" / "_memops"
 CONFIG_PATH = ROOT / ".claude" / "memops.json"
 DEFAULTS = {
     "reply_lang_guard": False,      # Stop フックで英語の返答を差し戻すか（既定はオフ）

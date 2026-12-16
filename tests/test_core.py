@@ -54,15 +54,15 @@ def check_init_merge(proj):
     (proj / "CONSTRAINTS.md").write_text("# 制約\n", encoding="utf-8")
     (proj / ".claude").mkdir()
     (proj / ".claude/memops.json").write_text('{"recall_max_items": 5}', encoding="utf-8")
-    (proj / ".claude/memories").mkdir()
-    (proj / ".claude/memories/.gitignore").write_text("*.tmp\n", encoding="utf-8")
-    (proj / ".claude/memories/facts.md").write_text("# 自分の事実\n", encoding="utf-8")
+    (proj / ".claude/agent-memory/_memops").mkdir(parents=True)
+    (proj / ".claude/agent-memory/_memops/.gitignore").write_text("*.tmp\n", encoding="utf-8")
+    (proj / ".claude/agent-memory/_memops/facts.md").write_text("# 自分の事実\n", encoding="utf-8")
     out = run("init_project.py", proj)
     assert "末尾に memops の部分を足した 3 件" in out, out
-    g = (proj / ".claude/memories/.gitignore").read_text(encoding="utf-8")
+    g = (proj / ".claude/agent-memory/_memops/.gitignore").read_text(encoding="utf-8")
     assert g.startswith("*.tmp\n\n# memops:start\n") and "session-log/" in g and g.endswith("# memops:end\n")
-    assert (proj / ".claude/memories/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は横に置く
-    assert (proj / ".claude/memories/facts.md.memops-new").exists()
+    assert (proj / ".claude/agent-memory/_memops/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は横に置く
+    assert (proj / ".claude/agent-memory/_memops/facts.md.memops-new").exists()
     a = (proj / "AGENTS.md").read_text(encoding="utf-8")
     assert a.startswith("# mine\n\n既存のルール\n\n<!-- memops:start -->\n") and a.endswith("<!-- memops:end -->\n")
     assert (proj / "CLAUDE.md").read_bytes() == b"# my claude\r\n@AGENTS.md\r\n"  # 既に含むので触らない
@@ -180,14 +180,14 @@ def check_activation(base):
     run("init_project.py", p)
     start = json.dumps({"source": "startup"})
     assert "文脈の復元" in run("session_start.py", p, start)
-    # 自前の仕組み: .claude/memories はあるが memops.json は無い（履歴にも無い）→ 何もしない
+    # 自前の仕組み: .claude/agent-memory/_memops はあるが memops.json は無い（履歴にも無い）→ 何もしない
     cfg = p / ".claude/memops.json"
     saved = cfg.read_text(encoding="utf-8")
     cfg.unlink()
     assert run("session_start.py", p, start) == ""
     assert run("recall.py", p, json.dumps({"prompt": "example を直して", "session_id": "z"})) == ""
     run("precompact.py", p, "{}")
-    assert not list((p / ".claude/memories/session-log").glob("2*.md"))
+    assert not list((p / ".claude/agent-memory/_memops/session-log").glob("2*.md"))
     # 一度コミットして消した → 起動のたびに促す
     cfg.write_text(saved, encoding="utf-8")
     git("add", "-A")
@@ -201,9 +201,9 @@ def check_activation(base):
     assert run("session_start.py", p, start) == ""
     assert run("recall.py", p, json.dumps({"prompt": "example を直して", "session_id": "w"})) == ""
     run("precompact.py", p, "{}")
-    assert not list((p / ".claude/memories/session-log").glob("2*.md"))
+    assert not list((p / ".claude/agent-memory/_memops/session-log").glob("2*.md"))
     run("precompact.py", p, "", "--handoff")
-    assert list((p / ".claude/memories/session-log").glob("2*.md"))
+    assert list((p / ".claude/agent-memory/_memops/session-log").glob("2*.md"))
     assert "文脈の復元" in run("session_start.py", p, "", "--takeover")
     # ほかの記憶のフックがあれば、startup・resume で警告する。止める設定もある
     cfg.write_text(saved, encoding="utf-8")
@@ -215,6 +215,39 @@ def check_activation(base):
     assert "二重に動いて" not in run("session_start.py", p, json.dumps({"source": "compact"}))
     cfg.write_text('{"dup_hook_warning": false}', encoding="utf-8")
     assert "二重に動いて" not in run("session_start.py", p, start)
+
+
+def check_migrate(base):
+    """0.3 以前の .claude/memories/ を /memops-init が .claude/agent-memory/_memops/ へ移す。"""
+    p = base / "legacy-mem"
+    p.mkdir()
+    git = lambda *a: subprocess.run(["git", *a], cwd=p, capture_output=True, text=True, check=True)
+    git("init", "-q")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    old = p / ".claude/memories"
+    (old / "session-log").mkdir(parents=True)
+    (old / "facts.md").write_text("# 事実\n- 自分の事実\n", encoding="utf-8")
+    (old / "session-log/20260101-000000.md").write_text("log\n", encoding="utf-8")
+    (p / ".claude/memops.json").write_text("{}", encoding="utf-8")
+    git("add", ".claude/memories/facts.md", ".claude/memops.json")
+    git("commit", "-qm", "old")
+    out = run("session_start.py", p, json.dumps({"source": "startup"}))
+    assert "古い場所" in out and "/memops-init" in out, out
+    out = run("init_project.py", p)
+    assert "へ移した（git mv" in out, out
+    new = p / ".claude/agent-memory/_memops"
+    assert not old.exists()
+    assert "自分の事実" in (new / "facts.md").read_text(encoding="utf-8")  # 上書きしない
+    assert (new / "session-log/20260101-000000.md").exists()  # git 管理外も移る
+    assert "agent-memory/_memops/facts.md" in subprocess.run(
+        ["git", "status", "--short"], cwd=p, capture_output=True, text=True).stdout
+    assert "文脈の復元" in run("session_start.py", p, json.dumps({"source": "startup"}))
+    # 両方あるときは触らない
+    (old).mkdir(parents=True)
+    (old / "facts.md").write_text("x\n", encoding="utf-8")
+    out = run("init_project.py", p)
+    assert "両方がある" in out and (old / "facts.md").exists(), out
 
 
 def main():
@@ -235,11 +268,11 @@ def main():
         assert (proj / "AGENTS.md").exists() and "@AGENTS.md" in (proj / "CLAUDE.md").read_text(encoding="utf-8")
         assert "問題 0 件" in run("build_index.py", proj, "", "--check")
         run("build_index.py", proj)
-        assert "feedback-example" in (proj / ".claude/memories/MEMORY.md").read_text(encoding="utf-8")
+        assert "feedback-example" in (proj / ".claude/agent-memory/_memops/MEMORY.md").read_text(encoding="utf-8")
 
         # Python が無いと、memops を使うプロジェクトでは SessionStart が文脈へ知らせる
         for o in runner_without_python(proj, empty):
-            assert "Python 3.7" in o and ".claude/memories" in o
+            assert "Python 3.7" in o and ".claude/agent-memory/_memops" in o
         s = run("session_start.py", proj, '{"source":"startup"}')
         assert "既知の事実" in s and "作業中のメモ" in s
         c = run("session_start.py", proj, '{"source":"clear"}')  # /clear の後は facts.md だけ
@@ -278,7 +311,7 @@ def main():
         cfg.write_text('{"reply_lang_guard": true}', encoding="utf-8")
 
         p = run("precompact.py", proj, json.dumps({"transcript_path": en, "trigger": "manual"}))
-        assert p.startswith("saved: .claude/memories/session-log/")
+        assert p.startswith("saved: .claude/agent-memory/_memops/session-log/")
         # スキル本文（isMeta）はユーザー発言として保存しない。Stop フックも本文を区切りにしない
         meta = Path(d) / "meta.jsonl"
         rows = [{"type": "user", "message": {"content": "本当の質問"}},
@@ -287,7 +320,7 @@ def main():
                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}]
         meta.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
         p = run("precompact.py", proj, json.dumps({"transcript_path": str(meta)}))
-        log = (proj / ".claude/memories/session-log" / p.split()[1].split("/")[-1]).read_text(encoding="utf-8")
+        log = (proj / ".claude/agent-memory/_memops/session-log" / p.split()[1].split("/")[-1]).read_text(encoding="utf-8")
         assert "本当の質問" in log and "Base directory for this skill" not in log
         assert json.loads(run("reply_lang.py", proj, json.dumps({"transcript_path": str(meta)})))["decision"] == "block"
 
@@ -295,6 +328,7 @@ def main():
         check_init_rerun(Path(d))
         check_init_edge(Path(d))
         check_activation(Path(d))
+        check_migrate(Path(d))
     print("OK: all memops core checks passed")
 
 

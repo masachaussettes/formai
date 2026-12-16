@@ -11,8 +11,8 @@ description: セカンドブレインの整理（睡眠による記憶の固定�
 Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、PowerShell では `& "<Base directory>\..\..\core\run.cmd" <script.py> [引数]`。以下では `RUN <script.py>` と書く。
 
 ## 構造（core/memlib.py の冒頭に定義）
-- 実体 `.claude/memories/entities/*.md`: プロジェクトの主要な「もの」。`aliases` が想起フックの手がかり語
-- 事項 `.claude/memories/*.md`: 1 ファイル 1 事項。frontmatter に `about`（実体）・`depends_on`・`supersedes`・`status`（current / history / rejected）
+- 実体 `.claude/agent-memory/_memops/entities/*.md`: プロジェクトの主要な「もの」。`aliases` が想起フックの手がかり語
+- 事項 `.claude/agent-memory/_memops/*.md`: 1 ファイル 1 事項。frontmatter に `about`（実体）・`depends_on`・`supersedes`・`status`（current / history / rejected）
 - `facts.md`: 知らないと実害が出る事実の短い一覧。起動のたびに読み込まれる（30 行程度）
 - `MEMORY.md` の AUTO-INDEX 部分は build_index.py が生成する
 
@@ -32,7 +32,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 5. **facts.md を見直す**: 新しく「知らないと実害が出る」事実があれば足す。置き換わった事実は直す。
 6. **handover を消化する**: 中身を事項へ移し終えた handover は `status: history`（ファイルは残す）。
 7. **索引を作り直す**: `RUN build_index.py`。「問題」が 0 件になるまで直す。
-8. **差分を見せる**: `git diff --stat .claude/memories` と、足した・置き換えた・履歴にしたものの短い一覧。facts.md の変更は必ず全文を示す。
+8. **差分を見せる**: `git diff --stat .claude/agent-memory/_memops` と、足した・置き換えた・履歴にしたものの短い一覧。facts.md の変更は必ず全文を示す。
 9. **印を付ける**: ユーザーが了承したら `RUN sleep_prep.py --done`。コミット・push はユーザーの了承を得てから。
 
 ## 注意

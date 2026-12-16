@@ -56,7 +56,7 @@ def main():
     lines = ["# 関連するメモリー（想起フック）",
              "話題の実体: " + "、".join(e.name for e in hits)
              + "。判断の前に、関係するものは本文を Read すること。"]
-    lines += [f"- {n.name}（.claude/memories/{n.rel}）: {n.description}" for n in new]
+    lines += [f"- {n.name}（.claude/agent-memory/_memops/{n.rel}）: {n.description}" for n in new]
     sys.stdout.reconfigure(encoding="utf-8")
     print("\n".join(lines))
 
