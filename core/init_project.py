@@ -37,6 +37,17 @@ MARKED = {
     "tasks/README.md": MD,
     ".claude/agent-memory/_memops/.gitignore": HASH,
 }
+# 使い始めれば雛形と違って当然の記憶。既にあれば触らない（.memops-new も置かない）
+KEEP = {
+    ".claude/agent-memory/_memops/facts.md",
+    ".claude/agent-memory/_memops/now.md",
+    ".claude/agent-memory/_memops/MEMORY.md",
+}
+# 書き方の例。記憶を使い始めた後（facts.md がある）は、消されていても作り直さない
+EXAMPLES = {
+    ".claude/agent-memory/_memops/feedback-example.md",
+    ".claude/agent-memory/_memops-entities/example.md",
+}
 
 
 def body_of(tmpl):
@@ -174,13 +185,20 @@ def migrate_entities(target):
 
 def deploy(target, stamp=None):
     stamp = free_stamp(target, stamp or f"{datetime.now():%Y%m%d-%H%M%S}")
-    created, appended, staged, same, broken = [], [], [], [], []
+    created, appended, staged, same, broken, kept = [], [], [], [], [], []
+    started = (target / ".claude/agent-memory/_memops/facts.md").exists()
     for src in sorted(TEMPLATES.rglob("*")):
         if not src.is_file():
             continue
         rel = src.relative_to(TEMPLATES)
         dst = target / rel
         marks = MARKED.get(rel.as_posix())
+        if started and (rel.as_posix() in EXAMPLES or (rel.as_posix() in KEEP and dst.exists())):
+            if dst.exists() and dst.read_bytes() == src.read_bytes():
+                same.append(rel)
+            else:
+                kept.append(rel)
+            continue
         if not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
             if marks:  # 区切りで囲んで作る（次回、書き換えられたかを見分けるため）
@@ -210,7 +228,7 @@ def deploy(target, stamp=None):
                 appended.append(rel)
                 continue
         staged.append(stage(src, dst).relative_to(target))
-    return created, appended, staged, same, broken, stamp
+    return created, appended, staged, same, broken, kept, stamp
 
 
 def main():
@@ -220,7 +238,7 @@ def main():
         print(f"フォルダがない: {target}")
         sys.exit(1)
     moved = [m for m in [migrate(target)] if m] + migrate_entities(target)
-    created, appended, staged, same, broken, stamp = deploy(target)
+    created, appended, staged, same, broken, kept, stamp = deploy(target)
     print(f"memops の雛形を配った: {target}")
     for m in moved:
         print(f"- {m}")
@@ -239,6 +257,8 @@ def main():
         for r in broken:
             print(f"    {r.as_posix()}")
     print(f"- 同じ {len(same)} 件")
+    if kept:
+        print(f"- 使い始めた記憶なので触っていない {len(kept)} 件（消した書き方の例も作り直していない）")
 
 
 if __name__ == "__main__":

@@ -61,8 +61,13 @@ def check_init_merge(proj):
     assert "末尾に memops の部分を足した 3 件" in out, out
     g = (proj / ".claude/agent-memory/_memops/.gitignore").read_text(encoding="utf-8")
     assert g.startswith("*.tmp\n\n# memops:start\n") and "session-log/" in g and g.endswith("# memops:end\n")
-    assert (proj / ".claude/agent-memory/_memops/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は横に置く
-    assert (proj / ".claude/agent-memory/_memops/facts.md.memops-new").exists()
+    assert (proj / ".claude/agent-memory/_memops/facts.md").read_text(encoding="utf-8") == "# 自分の事実\n"  # 記憶は触らない
+    assert not (proj / ".claude/agent-memory/_memops/facts.md.memops-new").exists()
+    assert "使い始めた記憶なので触っていない" in out, out
+    # 使い始めた後は、書き方の例を作らない（消した例を作り直さない）
+    assert not (proj / ".claude/agent-memory/_memops/feedback-example.md").exists()
+    assert not (proj / ".claude/agent-memory/_memops-entities/example.md").exists()
+    assert (proj / ".claude/agent-memory/_memops/now.md").exists()  # 無い記憶のファイルは作る
     a = (proj / "AGENTS.md").read_text(encoding="utf-8")
     assert a.startswith("# mine\n\n既存のルール\n\n<!-- memops:start -->\n") and a.endswith("<!-- memops:end -->\n")
     assert (proj / "CLAUDE.md").read_bytes() == b"# my claude\r\n@AGENTS.md\r\n"  # 既に含むので触らない
