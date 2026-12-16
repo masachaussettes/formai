@@ -222,6 +222,14 @@ def check_activation(base):
     assert "二重に動いて" not in run("session_start.py", p, start)
 
 
+def snapshot(root):
+    """フォルダの中身（相対パス → バイト列）と git の状態。"""
+    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*")
+             if p.is_file() and ".git" not in p.relative_to(root).parts}
+    st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True).stdout
+    return files, st
+
+
 def check_migrate(base):
     """0.3 以前の .claude/memories/ を /memops-init が .claude/agent-memory/_memops/ へ移す。"""
     p = base / "legacy-mem"
@@ -239,8 +247,13 @@ def check_migrate(base):
     git("commit", "-qm", "old")
     out = run("session_start.py", p, json.dumps({"source": "startup"}))
     assert "古い場所" in out and "/memops-init" in out, out
+    before = snapshot(p)
+    dry = run("init_project.py", p, "", "--dry-run")
+    assert "【ドライラン】" in dry and "へ移した（git mv" in dry, dry
+    assert snapshot(p) == before  # ドライランは何も変えない
     out = run("init_project.py", p)
     assert "へ移した（git mv" in out, out
+    assert dry.splitlines()[1:-1] == out.splitlines()[1:], (dry, out)  # 本番と同じ結果を予告する
     new = p / ".claude/agent-memory/_memops"
     assert not old.exists()
     assert "自分の事実" in (new / "facts.md").read_text(encoding="utf-8")  # 上書きしない
@@ -300,6 +313,8 @@ def main():
         # Python が無くても、memops を使っていないプロジェクトでは何も出さない
         assert all(o == "" for o in runner_without_python(proj, empty))
 
+        dry = run("init_project.py", proj, "", "--dry-run")
+        assert "【ドライラン】" in dry and "AGENTS.md" in dry and not any(proj.iterdir()), dry
         out = run("init_project.py", proj)
         assert (proj / "AGENTS.md").exists() and "@AGENTS.md" in (proj / "CLAUDE.md").read_text(encoding="utf-8")
         assert "問題 0 件" in run("build_index.py", proj, "", "--check")

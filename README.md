@@ -87,6 +87,8 @@ A running session picks the plugin up after `/reload-plugins` or a restart of `c
 
 Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/init_project.py <project>`). If the project is not a git repository yet, run `git init` first.
 
+`/memops-init` first shows a dry run (what would change, with nothing changed) and runs only after you agree. With the script directly, use `python <memops>/core/init_project.py --dry-run <project>` for the same check.
+
 | Deployed file | Purpose |
 |---|---|
 | `AGENTS.md` | Rules shared by Claude and Codex. Fill in the `{{...}}` fields |
