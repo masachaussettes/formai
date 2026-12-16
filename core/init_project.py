@@ -1,6 +1,9 @@
 """memops の雛形をプロジェクトへ配る。既存のファイルは上書きしない。
 
   run init_project.py [プロジェクトのフォルダ]   # 省略時は CLAUDE_PROJECT_DIR → git のルート → 今のフォルダ
+  run init_project.py --dry-run [フォルダ]      # 何も変えずに、実行したら何が起きるかだけを出す
+
+- --dry-run: 関係するファイルだけを一時フォルダに写し、そこで同じ処理を走らせて結果を出す（本物は触らない）。
 
 - 無いファイルは作る。中身が同じなら何もしない。
 - 末尾に足しても壊れないもの（MARKED）:
@@ -19,6 +22,7 @@
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -231,15 +235,61 @@ def deploy(target, stamp=None):
     return created, appended, staged, same, broken, kept, stamp
 
 
+def sandbox(target, box):
+    """target のうち init が見るものだけを box に写す。git 管理の記憶は box でも git 管理にする（git mv を再現）。"""
+    rels = set()
+    for src in TEMPLATES.rglob("*"):
+        if src.is_file():
+            rel = src.relative_to(TEMPLATES)
+            rels.add(rel)
+            rels |= {p.relative_to(target) for p in (target / rel).parent.glob(rel.name + ".memops-new*")}
+    for rel in rels:
+        if (target / rel).is_file():
+            (box / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target / rel, box / rel)
+    for d in (OLD_MEM, NEW_MEM, NEW_ENT):
+        if (target / d).is_dir():
+            shutil.copytree(target / d, box / d, dirs_exist_ok=True)
+    if (target / ARCHIVE).is_dir():  # 退避先の名前が重ならないかを見るため、フォルダ名だけ写す
+        for p in (target / ARCHIVE).iterdir():
+            if p.is_dir():
+                (box / ARCHIVE / p.name).mkdir(parents=True, exist_ok=True)
+    tracked = []
+    for d in (OLD_MEM, OLD_ENT):
+        r = subprocess.run(["git", "ls-files", "--", d], cwd=target, capture_output=True, text=True)
+        if r.returncode == 0:
+            tracked += [l for l in r.stdout.splitlines() if l and (box / l).exists()]
+    if tracked:
+        git = lambda *a: subprocess.run(["git", *a], cwd=box, capture_output=True)  # noqa: E731
+        git("init", "-q")
+        git("add", "--", *tracked)
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    target = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT
+    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    dry = len(args) != len(sys.argv) - 1
+    target = Path(args[0]).resolve() if args else ROOT
     if not target.is_dir():
         print(f"フォルダがない: {target}")
         sys.exit(1)
-    moved = [m for m in [migrate(target)] if m] + migrate_entities(target)
-    created, appended, staged, same, broken, kept, stamp = deploy(target)
-    print(f"memops の雛形を配った: {target}")
+    work = Path(tempfile.mkdtemp(prefix="memops-dry-")) if dry else target
+    try:
+        if dry:
+            sandbox(target, work)
+        report(target, work, dry)
+    finally:
+        if dry:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def report(target, work, dry):
+    moved = [m for m in [migrate(work)] if m] + migrate_entities(work)
+    created, appended, staged, same, broken, kept, stamp = deploy(work)
+    if dry:
+        print(f"【ドライラン】何も変えていない。実行すると次のようになる: {target}")
+    else:
+        print(f"memops の雛形を配った: {target}")
     for m in moved:
         print(f"- {m}")
     print(f"- 作った {len(created)} 件")
@@ -259,6 +309,8 @@ def main():
     print(f"- 同じ {len(same)} 件")
     if kept:
         print(f"- 使い始めた記憶なので触っていない {len(kept)} 件（消した書き方の例も作り直していない）")
+    if dry:
+        print("（ドライランなので、上の「作った」「足した」「置いた」「移した」はまだ起きていない。実行するには --dry-run を外す）")
 
 
 if __name__ == "__main__":

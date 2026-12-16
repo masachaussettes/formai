@@ -87,6 +87,8 @@ claude plugin install memops@memops --scope local     # 自分だけ: .claude/se
 
 Claude Code で `/memops-init` を実行する（Claude Code を使わないなら `python <memops>/core/init_project.py <プロジェクト>`）。git リポジトリでなければ、先に `git init`。
 
+`/memops-init` は、まずドライラン（何も変えずに、実行したら何が起きるかを出す）の結果を見せ、了承を得てから実行する。スクリプトを直接使うときは `python <memops>/core/init_project.py --dry-run <プロジェクト>` で同じ確認ができる。
+
 | 配られるもの | 役目 |
 |---|---|
 | `AGENTS.md` | Claude と Codex に共通の規則。`{{...}}` を埋める |

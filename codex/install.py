@@ -27,7 +27,8 @@ def main():
         (dst / "SKILL.md").write_text(text, encoding="utf-8")
         print(f"入れた: {dst}")
     print("プロジェクトには AGENTS.md が要る（Claude Code の /memops-init、または"
-          f" `python {HOME.as_posix()}/core/init_project.py <プロジェクト>`）。")
+          f" `python {HOME.as_posix()}/core/init_project.py <プロジェクト>`。"
+          "先に --dry-run を付けると、何も変えずに結果だけを見られる）。")
 
 
 if __name__ == "__main__":
