@@ -99,7 +99,8 @@ Run `/memops-init` in Claude Code (without Claude Code: `python <memops>/core/in
 
 Existing files are never overwritten:
 - `AGENTS.md`, `CLAUDE.md`, `CONSTRAINTS.md`, `tasks/README.md` and `.claude/agent-memory/_memops/.gitignore` keep their content; the memops part is appended at the end between `<!-- memops:start -->` and `<!-- memops:end -->` (`# memops:start` / `# memops:end` in `.gitignore`). The original is first copied to `.arcv/<date-time>/` (not tracked by git). New copies of these files are created with the markers too. You may fill in the `{{...}}` fields inside the markers: running again never rewrites the marked part; if it differs from the template, a `*.memops-new` copy is placed next to the file instead.
-- Other files (JSON, HTML, `MEMORY.md`, memory items and examples, task templates) are left alone and a `*.memops-new` copy is placed next to them for you to compare and merge.
+- Memories already in use (`facts.md`, `now.md`, `MEMORY.md` once `facts.md` exists) are left alone with no `*.memops-new`, and deleted examples (`feedback-example.md`, `_memops-entities/example.md`) are not recreated.
+- Other files (JSON, HTML, task templates) are left alone and a `*.memops-new` copy is placed next to them for you to compare and merge.
 - Files with broken markers (only one of them, or more than one pair) and files that are not UTF-8 are not appended to; a `*.memops-new` copy is placed instead. An existing `*.memops-new` or archive folder is never overwritten: a `-2`, `-3`… suffix is added.
 
 Then:

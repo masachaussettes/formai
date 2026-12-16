@@ -99,7 +99,8 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 
 既にあるファイルは上書きしない。
 - `AGENTS.md`・`CLAUDE.md`・`CONSTRAINTS.md`・`tasks/README.md`・`.claude/agent-memory/_memops/.gitignore` は、元の内容を残し、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分を足す。変える前に、元のファイルを `.arcv/<日時>/` に退避する（git 管理外）。新しく作るときも区切りで囲む。区切りの中の `{{...}}` の欄は埋めてよい。もう一度実行しても区切りの中は書き換えず、雛形と違えば横に `*.memops-new` を置く。
-- それ以外（JSON・HTML・`MEMORY.md`・記憶の事項や例・タスクの雛形）は触らず、横に `*.memops-new` を置く。見比べて取り込む。
+- 使い始めた記憶（`facts.md` があるときの `facts.md`・`now.md`・`MEMORY.md`）は触らず、`*.memops-new` も置かない。消した書き方の例（`feedback-example.md`・`_memops-entities/example.md`）も作り直さない。
+- それ以外（JSON・HTML・タスクの雛形）は触らず、横に `*.memops-new` を置く。見比べて取り込む。
 - 区切りが壊れている（片方だけ・2 組以上）ファイルと、UTF-8 で読めないファイルは、追記せずに `*.memops-new` を置く。前の `*.memops-new` や退避先が残っていれば、上書きせず `-2` などを付けた別名にする。
 
 続けて:
