@@ -16,7 +16,7 @@ Bash では `sh "<Base directory>/../../core/run.sh" <script.py> [引数]`、Pow
 2. 既存の `.claude/settings.json` に PreCompact・SessionStart・UserPromptSubmit・Stop のフックで別のメモリーの仕組みが登録されていないか見る。あれば、二重に動くことをユーザーに伝え、どうするか聞く（勝手に外さない）: 自前の登録を外す／自前を残してスキルだけ使う（`.claude/memops.json` に `"hooks": false`）／このプロジェクトでは memops を使わない（init を中止）。`.claude/settings.local.json` と `~/.claude/settings.json` も見る。
 3. `RUN init_project.py` を実行する。
 4. 出力を見てユーザーに伝える:
-   - 「記憶を .claude/memories/ から .claude/agent-memory/_memops/ へ移した」: 0.3 以前の場所から移した（`.claude/` は保護された場所で AI が書けないため）。コミットはしていないので、コミットするかを聞く。「両方がある」「移していない」と出たら、その文のとおりユーザーに伝え、勝手に移さない。
+   - 「記憶を .claude/memories/ から .claude/agent-memory/_memops/ へ移した」: 0.3 以前の場所から移した（`.claude/` は保護された場所で AI が書けないため）。コミットはしていないので、コミットするかを聞く。「実体を .claude/agent-memory/_memops/entities/ から .claude/agent-memory/_memops-entities/ へ移した」: 0.4.0 の場所から移した（サブフォルダは保護の例外にならず、/sleep が実体を書けないため）。「MEMORY.md の古い場所の説明を書き換えた」も同じく直したもの。どちらもコミットはしていない。「両方がある」「移していない」と出たら、その文のとおりユーザーに伝え、勝手に移さない。
    - 「末尾に memops の部分を足した」ファイル: 元の内容は先頭に残り、末尾の `<!-- memops:start -->` 〜 `<!-- memops:end -->`（`.gitignore` は `# memops:start` 〜 `# memops:end`）に memops の部分が入った。元のファイルは `.arcv/<日時>/` に退避した（git 管理外）。足した部分が既存のルールと食い違っていないか確かめ、食い違いがあればユーザーに聞く。区切りの中の `{{...}}` の欄は埋めてよい（次回の実行でも区切りの中は書き換えず、雛形と違えば .memops-new を横に置く）。
    - 「.memops-new を横に置いた」ファイル（JSON・HTML・MEMORY.md・記憶の事項や例・タスクの雛形）: 既存のファイルと見比べた差分の要点を示し、取り込むかを聞く。取り込み終えたら .memops-new は消す。前回の .memops-new が残っていて中身が違えば `.memops-new-2` などの別名で置かれる。「区切りが壊れている」と出たファイルは、区切り（開始と終了が 1 組）を直してから見比べる。UTF-8 で読めないファイルも、追記せずに .memops-new を置く。
 5. AGENTS.md の `{{...}}` の欄を、ユーザーに聞きながら埋める（推測で埋めない）。

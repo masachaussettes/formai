@@ -18,5 +18,6 @@ description: Claude Code のグローバルの自動メモリー（~/.claude/pro
 7. **報告する**: 移した件数と先のパス。
 
 ## 注意
+- 記憶は Write・Edit でプロジェクトのフォルダから書く。シェルで `cd .claude/...` と `.claude/` の中へ移らない（移った後は、保護の例外の `.claude/agent-memory/` でも書き込みが拒否される）。シェルでの書き込み（`cat >` など）もしない。
 - そのプロジェクトのメモリーフォルダ以外に触れない。
 - `.claude/agent-memory/_memops/` は git 管理する方針。gitignore を提案しない（session-log/ だけは管理外）。
