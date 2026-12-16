@@ -3,5 +3,7 @@
   "reply_lang": "ja",
   "recall_max_items": 12,
   "sleep_suggest_after_logs": 3,
-  "task_remote": "auto"
+  "task_remote": "auto",
+  "hooks": true,
+  "dup_hook_warning": true
 }

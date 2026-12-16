@@ -9,12 +9,14 @@ compact / resume / --takeover: 加えて最新の handover と session-log。
 標準出力の内容は Claude の文脈に追加される。標準ライブラリのみ使用。
 """
 import json
+import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from memlib import LOG_DIR, MEM, config  # noqa: E402
+from memlib import CONFIG_PATH, LOG_DIR, MEM, ROOT, config, hooks_on  # noqa: E402
 
 
 def read(p, limit=6000):
@@ -34,6 +36,46 @@ def unslept():
     return sum(1 for p in LOG_DIR.glob("2*.md") if p.stem > last) if LOG_DIR.exists() else 0
 
 
+HOOK_EVENTS = ("SessionStart", "PreCompact", "UserPromptSubmit", "Stop")
+MEMORY_LIKE = re.compile(r"\.claude[/\\]+memories|memor|recall|handoff|takeover|second.?brain", re.I)
+
+
+def stopped_note():
+    """memops.json が無く、git の履歴にはある（一度コミットされて消された）ときの知らせ。"""
+    if CONFIG_PATH.exists():
+        return ""
+    try:
+        r = subprocess.run(["git", "log", "--all", "-1", "--format=%h", "--", ".claude/memops.json"],
+                           cwd=ROOT, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if r.returncode != 0 or not r.stdout.strip():
+        return ""
+    return ("memops: .claude/memops.json が無いため、memops のフック（記憶の復元・想起・保存）が止まっている"
+            "（git の履歴には以前あった）。ユーザーに伝えること。戻すには /memops-init を実行する"
+            "（既存のファイルは上書きしない）。memops をやめたのなら、このプロジェクトで"
+            " `claude plugin disable memops@memops --scope local` を実行すればこの知らせも止まる。")
+
+
+def other_memory_hooks():
+    """設定ファイルのフックのうち、memops 以外で記憶らしいもの（推測）。"""
+    files = [ROOT / ".claude" / "settings.json", ROOT / ".claude" / "settings.local.json",
+             Path.home() / ".claude" / "settings.json"]
+    found = []
+    for f in files:
+        try:
+            hooks = json.loads(f.read_text(encoding="utf-8")).get("hooks") or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        for ev in HOOK_EVENTS:
+            for group in hooks.get(ev) or []:
+                for h in (group or {}).get("hooks") or []:
+                    cmd = str((h or {}).get("command") or "")
+                    if cmd and "memops" not in cmd.lower() and MEMORY_LIKE.search(cmd):
+                        found.append(f"{ev}: {cmd}（{f.name}）")
+    return found
+
+
 def main():
     takeover = "--takeover" in sys.argv
     source = "takeover" if takeover else ""
@@ -42,8 +84,14 @@ def main():
             source = json.loads(sys.stdin.read() or "{}").get("source", "")
         except (ValueError, OSError):
             source = ""
+    if not takeover and not hooks_on():
+        note = stopped_note()  # memops.json が消されて止まっているなら知らせる
+        if note:
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(note)
+        return  # memops を使っていない・フックを止めたプロジェクトでは何も出さない
     if not MEM.exists():
-        return  # memops を使っていないプロジェクトでは何も出さない
+        return
     try:  # 動いたかをあとから確かめるための記録。失敗しても復元は続ける
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         with open(LOG_DIR / ".session_start.log", "a", encoding="utf-8") as f:
@@ -82,6 +130,14 @@ def main():
             log = read(LOG_DIR / name, limit=8000)
             if log:
                 parts += [f"## 直前のセッションログ（session-log/{name}）", log, ""]
+    if source in ("startup", "resume") and config().get("dup_hook_warning", True) is not False:
+        dups = other_memory_hooks()
+        if dups:
+            parts += ["## 注意: ほかの記憶のフックと二重に動いているかもしれない（推測）",
+                      "設定ファイルに、memops 以外の記憶らしいフックがある。記憶が二重に差し込まれていないか"
+                      "ユーザーに伝えて確かめること。二重なら、どちらかを止める（memops を止めるなら"
+                      " .claude/memops.json の \"hooks\": false。誤検出なら \"dup_hook_warning\": false）。",
+                      *[f"- {d}" for d in dups], ""]
     idx = read(MEM / "MEMORY.md", limit=12000)
     if idx:
         parts += ["## メモリー索引（.claude/memories/MEMORY.md）", idx]

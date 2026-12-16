@@ -169,6 +169,54 @@ def check_init_edge(base):
     assert (arc / "20990101-000000-2/AGENTS.md").read_text(encoding="utf-8") == "# 二回目\n"
 
 
+def check_activation(base):
+    """フックは .claude/memops.json があるときだけ動く。消されたら促す。ほかの記憶のフックを警告する。"""
+    p = base / "act"
+    p.mkdir()
+    git = lambda *a: subprocess.run(["git", *a], cwd=p, capture_output=True, text=True, check=True)
+    git("init", "-q")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    run("init_project.py", p)
+    start = json.dumps({"source": "startup"})
+    assert "文脈の復元" in run("session_start.py", p, start)
+    # 自前の仕組み: .claude/memories はあるが memops.json は無い（履歴にも無い）→ 何もしない
+    cfg = p / ".claude/memops.json"
+    saved = cfg.read_text(encoding="utf-8")
+    cfg.unlink()
+    assert run("session_start.py", p, start) == ""
+    assert run("recall.py", p, json.dumps({"prompt": "example を直して", "session_id": "z"})) == ""
+    run("precompact.py", p, "{}")
+    assert not list((p / ".claude/memories/session-log").glob("2*.md"))
+    # 一度コミットして消した → 起動のたびに促す
+    cfg.write_text(saved, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "init")
+    git("rm", "-q", ".claude/memops.json")
+    for src in ("startup", "resume", "clear"):
+        out = run("session_start.py", p, json.dumps({"source": src}))
+        assert "memops.json が無い" in out and "/memops-init" in out and "文脈の復元" not in out, out
+    # "hooks": false → フックは止まるが、/handoff（手動）は動く
+    cfg.write_text('{"hooks": false}', encoding="utf-8")
+    assert run("session_start.py", p, start) == ""
+    assert run("recall.py", p, json.dumps({"prompt": "example を直して", "session_id": "w"})) == ""
+    run("precompact.py", p, "{}")
+    assert not list((p / ".claude/memories/session-log").glob("2*.md"))
+    run("precompact.py", p, "", "--handoff")
+    assert list((p / ".claude/memories/session-log").glob("2*.md"))
+    assert "文脈の復元" in run("session_start.py", p, "", "--takeover")
+    # ほかの記憶のフックがあれば、startup・resume で警告する。止める設定もある
+    cfg.write_text(saved, encoding="utf-8")
+    (p / ".claude/settings.local.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+        {"type": "command", "command": "python .claude/hooks/load_memory.py"}]}],
+        "Stop": [{"hooks": [{"type": "command", "command": "echo done"}]}]}}), encoding="utf-8")
+    out = run("session_start.py", p, start)
+    assert "二重に動いているかもしれない" in out and "load_memory.py" in out and "echo done" not in out, out
+    assert "二重に動いて" not in run("session_start.py", p, json.dumps({"source": "compact"}))
+    cfg.write_text('{"dup_hook_warning": false}', encoding="utf-8")
+    assert "二重に動いて" not in run("session_start.py", p, start)
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -246,6 +294,7 @@ def main():
         check_init_merge(Path(d) / "mid")
         check_init_rerun(Path(d))
         check_init_edge(Path(d))
+        check_activation(Path(d))
     print("OK: all memops core checks passed")
 
 

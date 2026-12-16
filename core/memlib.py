@@ -45,6 +45,8 @@ DEFAULTS = {
     "recall_max_items": 12,
     "sleep_suggest_after_logs": 3,
     "task_remote": "auto",          # "local" ならリモート（git push/fetch/pull・gh）を使わない
+    "hooks": True,                  # false ならフック（復元・想起・保存・言語ガード）を止め、スキルだけ使う
+    "dup_hook_warning": True,       # false なら、ほかの記憶のフックと二重かもしれない警告を出さない
 }
 
 
@@ -58,6 +60,11 @@ def config():
     return cfg
 ENT = MEM / "entities"
 LOG_DIR = MEM / "session-log"
+
+
+def hooks_on():
+    """フックが働くか。/memops-init が置く .claude/memops.json があり、"hooks" が false でないこと。"""
+    return CONFIG_PATH.exists() and MEM.exists() and config().get("hooks", True) is not False
 SKIP = {"MEMORY.md", "now.md", "facts.md"}
 LINK = re.compile(r"\[\[([^\]]+)\]\]")
 

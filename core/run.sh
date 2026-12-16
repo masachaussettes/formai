@@ -10,7 +10,7 @@ for PY in "python3" "python" "py -3"; do
 done
 echo "memops: Python 3.7+ not found" >&2
 # SessionStart だけは、memops を使うプロジェクトなら文脈へ知らせる（標準エラーは誰にも見えないため）
-if [ "$S" = "session_start.py" ] && [ -d "${CLAUDE_PROJECT_DIR:-.}/.claude/memories" ]; then
+if [ "$S" = "session_start.py" ] && [ -f "${CLAUDE_PROJECT_DIR:-.}/.claude/memops.json" ]; then
   echo "memops: Python 3.7+ が見つからないため、記憶（.claude/memories/）を復元できなかった。ユーザーに、Python 3.7 以上を入れて Claude Code を再起動するよう伝えること。"
 fi
 exit 0

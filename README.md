@@ -22,13 +22,13 @@ claude plugin marketplace add masachaussettes/formai
 
 ### All projects (user scope)
 
-Install once for the whole PC. The memops hooks act only in projects that have `.claude/memories/`, so they stay out of the way elsewhere.
+Install once for the whole PC. The memops hooks act only in projects where `/memops-init` was run (those with `.claude/memops.json`), so they stay out of the way elsewhere.
 
 ```
 claude plugin install memops@memops --scope user
 ```
 
-If some projects on the PC already use their own memory hooks, use "Single project" below instead (the hooks would run twice).
+In a project with its own memory hooks, memops does nothing unless you run `/memops-init` there. If you do use both, run `claude plugin disable memops@memops --scope local` in that project folder to turn memops off there only (local settings take precedence over user settings).
 
 ### Single project (local scope)
 
@@ -51,7 +51,7 @@ From the next session on, memory is restored automatically. Run `/handoff` when 
 ## Requirements
 
 - Python 3.7+ (standard library only) and git.
-  - Without Python, the hooks do nothing; in a project that uses memops, the SessionStart hook tells Claude that the memories were not restored, so Claude can tell you. Without git, everything still works, but session-logs carry no git state.
+  - Without Python, the hooks do nothing; in a project that uses memops (has `.claude/memops.json`), the SessionStart hook tells Claude that the memories were not restored, so Claude can tell you. Without git, everything still works, but session-logs carry no git state.
 - On Windows, Git Bash (Claude Code runs hooks in Git Bash; `core/run.sh` looks for `python3` → `python` → `py -3`).
 - Claude Code, Codex, or both.
 
@@ -74,7 +74,10 @@ claude plugin install memops@memops --scope project   # for the team: recorded i
 claude plugin install memops@memops --scope local     # only you: recorded in .claude/settings.local.json (not tracked by git)
 ```
 
-`--scope user` (the whole PC) also works (see [Quickstart](#all-projects-user-scope)). The hooks act only in projects that have `.claude/memories/` and do nothing elsewhere. However, if some projects on the PC already use their own memory hooks, a user-scope install makes them run twice, so install per project instead (see "Projects that already use their own hooks" below).
+`--scope user` (the whole PC) also works (see [Quickstart](#all-projects-user-scope)). The hooks act only in projects that have `.claude/memops.json` (deployed by `/memops-init`) and do nothing elsewhere. If a project with `.claude/memops.json` also uses its own memory hooks, both run, so turn one of them off (see "Projects that already use their own hooks" below).
+
+- If `.claude/memops.json` was committed and later deleted, every session start tells Claude that memops is stopped and that `/memops-init` brings it back. If you stopped using memops there, `claude plugin disable memops@memops --scope local` in that project silences this too.
+- Projects set up with 0.2 or earlier that have no `.claude/memops.json`: run `/memops-init` again (existing files are not overwritten).
 
 Scope settings take precedence in the order local → project → user. If memops is installed and disabled at local or project scope in a project, a user-scope install stays disabled there. To use it in that project, run `claude plugin enable memops@memops --scope local` there (or `claude plugin uninstall memops@memops --scope local` to leave it to the user-scope install). `claude plugin list`, run in the project folder, shows each install's Scope and Status.
 
@@ -167,6 +170,8 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 
 | Key | Default | Meaning |
 |---|---|---|
+| `hooks` | `true` | When `false`, the hooks (restore, recall, save, language guard) are off; the skills still work |
+| `dup_hook_warning` | `true` | When `false`, no warning about other memory hooks possibly running twice |
 | `reply_lang_guard` | `false` | When `true`, a Stop hook asks for a rewrite in Japanese if a reply is mostly English |
 | `reply_lang` | `"ja"` | Reply language (only `ja` for now) |
 | `recall_max_items` | `12` | Maximum items injected per recall |
@@ -185,7 +190,11 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 
 ## Projects that already use their own hooks
 
-If `.claude/settings.json` already registers memory hooks of the same kind, both run. To move to memops, remove those registrations. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
+In a project with `.claude/memops.json`, memory hooks of the same kind in the settings files run alongside memops. On startup and resume, if the settings files (the project's `.claude/settings.json` and `.claude/settings.local.json`, and `~/.claude/settings.json`) contain non-memops hooks that look memory-related (commands containing `.claude/memories`, memory, recall, handoff and so on), Claude is told they may be running twice. This is a guess from the command text: script contents and other plugins' hooks are not visible. Set `"dup_hook_warning": false` for a false alarm.
+
+- To move to memops, remove those registrations.
+- To keep your own hooks and use only the memops skills, set `"hooks": false` in `.claude/memops.json` (`/handoff` and `/takeover` are manual and still work).
+- To turn memops off entirely there, run `claude plugin disable memops@memops --scope local` in that project folder. The memory format (frontmatter, entities, facts, now) is the same, so `.claude/memories/` can be kept as is.
 
 ## Tests
 
