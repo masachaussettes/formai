@@ -124,8 +124,10 @@ Then:
 | Creating or advancing a task | `/task-ops` (`tasks/tNN-name/sNN-name/…`, gates D/A/E/R) | Manual |
 | Splitting implementation across agents | `/delegate-implementation` (agents `memops:autocoding`, `memops:verification`, …) | Manual |
 | Asking Codex for a review | `/codex-request` | Manual |
-| Turning the thread into a report | `/report-and-ship` | Manual |
+| Turning the thread into a report (a `.md` draft rendered to a standalone HTML with components) | `/report-and-ship` | Manual |
 | Bringing in the global auto-memory | `/memory-migrate` | Manual |
+
+Reports are written as a Markdown draft with component tags (`<Tiles>` number tiles, `<Flow>` flow diagram, `<Chart type="bar|line">` chart, `<Note>` callout, `<Checklist>`) and rendered by `core/render_report.py` into a standalone HTML. The HTML has no JavaScript and blocks network access and external loads (CSP). The syntax is described at the top of `core/render_report.py`.
 
 The D/A/E/R gates: D = spec drafted, A = spec approved (only on the user's explicit answer), E = execution complete, R = result reviewed (only after a human checked).
 
@@ -194,7 +196,7 @@ claude plugin uninstall memops@memops --scope <the scope you installed with>
 | Skills | memops-init, handoff, takeover, sleep, memory-migrate, task-ops, delegate-implementation, codex-request, report-and-ship |
 | Agents | orchestration, autocoding, verification, blind-audit, third-party-audit |
 | Codex skills | memops-takeover, memops-handoff, memops-sleep, memops-task-ops, memops-review |
-| Shared scripts | `core/` (memlib, build_index, sleep_prep, precompact, session_start, recall, reply_lang, init_project) |
+| Shared scripts | `core/` (memlib, build_index, sleep_prep, precompact, session_start, recall, reply_lang, init_project, render_report) |
 
 ## Projects that already use their own hooks
 

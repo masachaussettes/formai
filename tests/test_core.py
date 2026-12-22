@@ -299,6 +299,96 @@ def check_entities_move(base):
     assert "問題 0 件" in run("build_index.py", p, "", "--check")
 
 
+def check_render_report(base):
+    """報告の原稿 → 単体の HTML。部品・エスケープ・コードの囲み・書き間違いのエラー。"""
+    p = base / "report"
+    p.mkdir()
+    src = p / "r.md"
+    src.write_text("""# 題
+
+## 結果
+<Tiles>
+テスト | 6/6 | PASS
+残り | 1 | WARN
+</Tiles>
+
+## 流れ
+<Flow>
+読む -> 集計 -> 書く
+</Flow>
+
+<Chart type="bar">
+月, 売上, 前年
+1月, 1200.5, 900
+2月, -30, 1100
+</Chart>
+
+<Chart type="line" title="件数">
+週, 件数
+W1, 3
+</Chart>
+
+<Note kind="決定">
+**Decimal** で扱う
+</Note>
+
+<Checklist>
+[x] 実装
+[ ] 確認
+</Checklist>
+
+| 例 | 値 |
+|---|--:|
+| `List<int>` | x < 3 |
+
+- 箇条 <script>alert(1)</script>
+  - 入れ子
+- [良い](https://example.com) [悪い](javascript:alert(1))
+
+```
+<Chart type="bar">
+変換しない
+</Chart>
+```
+""", encoding="utf-8")
+    out = run("render_report.py", p, "", str(src))
+    assert "書き出した" in out, out
+    h = (p / "r.html").read_text(encoding="utf-8")
+    assert "<script" not in h.lower() and "default-src 'none'" in h
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in h and "<code>List&lt;int&gt;</code>" in h and "x &lt; 3" in h
+    assert 'href="https://example.com"' in h and 'href="javascript' not in h
+    assert 'class="badge pass"' in h and 'class="badge warn"' in h
+    assert h.count("<svg") == 3 and "<polyline" in h and "<strong>Decimal</strong>" in h
+    assert "&lt;Chart type=&quot;bar&quot;&gt;" in h  # コードの囲みの中は変換しない
+    assert '<nav class="toc">' in h and 'href="#結果"' in h
+    assert "checked" in h and "<title>題</title>" in h
+    # 書き間違いは行番号付きのエラーにし、書き出さない
+    bad = {
+        "<Note>\nx\n": "1: <Note> が閉じていない",
+        "a\n<Chart type=\"pie\">\nm, v\na, 1\n</Chart>\n": "2: Chart の type",
+        "<Chart>\nm, v\na, x\n</Chart>\n": "3: Chart の値が数値でない",
+        "<Tiles size=\"2\">\na | 1\n</Tiles>\n": "1: Tiles に知らない属性",
+        "<Tiles>\na | 1 | OK\n</Tiles>\n": "2: Tiles の 3 つ目",
+        "<Note>\n<Tiles>\n</Tiles>\n</Note>\n": "2: <Note> の中に部品は入れられない",
+        "</Flow>\n": "1: 対応する開きタグの無い",
+        "```\nx\n": "1: コードの囲み",
+    }
+    for text, msg in bad.items():
+        f = p / "bad.md"
+        f.write_text(text, encoding="utf-8")
+        (p / "bad.html").unlink() if (p / "bad.html").exists() else None
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, str(CORE / "render_report.py"), str(f)], env=env,
+                           capture_output=True, text=True, encoding="utf-8")
+        assert r.returncode == 1 and msg in r.stderr, (text, r.stderr)
+        assert not (p / "bad.html").exists()
+    # --check は書き出さない。-o で出力先を選べる
+    (p / "r.html").unlink()
+    assert "OK" in run("render_report.py", p, "", "--check", str(src)) and not (p / "r.html").exists()
+    run("render_report.py", p, "", str(src), "-o", str(p / "x.html"))
+    assert (p / "x.html").exists()
+
+
 def main():
     with tempfile.TemporaryDirectory() as d:
         proj = Path(d) / "proj"
@@ -381,6 +471,7 @@ def main():
         check_activation(Path(d))
         check_migrate(Path(d))
         check_entities_move(Path(d))
+        check_render_report(Path(d))
     print("OK: all memops core checks passed")
 
 
