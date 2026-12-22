@@ -11,14 +11,28 @@
     <Flow>         箱 -> 箱 -> 箱（1 行が 1 本の流れ）
     <Chart type="bar|line">  1 行目が見出し、2 行目から「ラベル, 数値, 数値…」
     <Note kind="注意|決定|訂正|メモ">  本文（Markdown の行内の書き方が使える）
-    <Checklist>    [x] 済んだこと / [ ] まだのこと（表示だけ）
+    <Checklist>    [x] 済んだこと / [ ] まだのこと（表示だけ。<Checklist edit> で画面から変えられる）
+  画面で操作できる部品（動く部品）:
+    <Calc title="…" digits="小数の桁（既定 4）">
+      名前 = 数値                 入力欄
+      名前 = 数値 [最小..最大 刻み]  スライダー（刻みは省略可）
+      名前 = 式                   結果（四則演算・かっこ・round(値, 桁)・min・max。前の行の名前だけ使える）
+                                  round は書いた 10 進の値で四捨五入（.5 は 0 から遠い方へ。Decimal の ROUND_HALF_UP と同じ）。
+                                  それ以外の計算は 2 進の小数（float）なので、ごく小さい誤差が出ることがある
+    <Table sort filter>  Markdown の表を囲む。sort で見出しを押すと並べ替え、filter で文字の絞り込み
   閉じタグ </名前> も行の頭に置く。コードの囲みの中のタグは変換しない。
 - 見出し（## と ###）が 2 つ以上あれば、目次を自動で付ける。
 
-出力は JavaScript を含まず、CSP で外部への通信と外部の読み込みを禁じる。
+出力は CSP で外部への通信と外部の読み込みを禁じる。動く部品を使わなければ JavaScript を含まない。
+動く部品を使うと、memops の決まったスクリプトだけを入れ、CSP はそのハッシュだけを許す（原稿からスクリプトは入れられない）。
+画面で変えたチェック・入力値は「原稿を書き出す」で反映済みの .md としてダウンロードされる。原稿と置き換えて変換し直す。
 書き間違い（閉じ忘れ・知らない属性・数値でない値など）は「原稿:行: 内容」で知らせ、書き出さない。
 """
+import base64
+from decimal import ROUND_HALF_UP, Decimal
+import hashlib
 import html
+import math
 import re
 import sys
 from pathlib import Path
@@ -28,11 +42,15 @@ COMPONENTS = {
     "Flow": set(),
     "Chart": {"type", "title"},
     "Note": {"kind"},
-    "Checklist": set(),
+    "Checklist": {"edit"},
+    "Calc": {"digits", "title"},
+    "Table": {"sort", "filter"},
 }
-OPEN = re.compile(r"^<(" + "|".join(COMPONENTS) + r")((?:\s+[a-z]+=\"[^\"]*\")*)\s*>\s*$")
+FLAGS = {"edit", "sort", "filter"}  # 値を書かない属性
+OPEN = re.compile(r"^<(" + "|".join(COMPONENTS) + r")((?:\s+[a-z]+(?:=\"[^\"]*\")?)*)\s*>\s*$")
 CLOSE = re.compile(r"^</(" + "|".join(COMPONENTS) + r")>\s*$")
-ATTR = re.compile(r'([a-z]+)="([^"]*)"')
+ATTR = re.compile(r'([a-z]+)(?:="([^"]*)")?')
+JS_USED = []  # 動く部品を使ったら印を入れる（convert のたびに空にする）
 NOTE_KINDS = {"注意": "warn", "決定": "decide", "訂正": "fix", "メモ": "memo"}
 STATUS = {"PASS", "FAIL", "WARN"}
 
@@ -127,7 +145,6 @@ def flow(rows, attrs, start):
 def nice_max(v):
     if v <= 0:
         return 1
-    import math
     e = 10 ** math.floor(math.log10(v))
     for m in (1, 2, 2.5, 5, 10):
         if v <= m * e:
@@ -215,14 +232,207 @@ def checklist(rows, attrs, start):
         if not m:
             raise ReportError(i, "Checklist の行は「[x] 済んだこと」か「[ ] まだのこと」")
         done = m.group(1) != " "
-        items.append(f'<li class="{"done" if done else ""}"><input type="checkbox" disabled'
-                     f'{" checked" if done else ""}> {inline(m.group(2))}</li>')
+        box = (f'<input type="checkbox" data-line="{i}"' if "edit" in attrs else '<input type="checkbox" disabled')
+        items.append(f'<li class="{"done" if done else ""}"><label>{box}'
+                     f'{" checked" if done else ""}> {inline(m.group(2))}</label></li>')
     if not items:
         raise ReportError(start, "Checklist が空")
-    return f'<ul class="checklist">{"".join(items)}</ul>'
+    if "edit" in attrs:
+        JS_USED.append("Checklist")
+    return f'<ul class="checklist{" edit" if "edit" in attrs else ""}">{"".join(items)}</ul>'
 
 
-RENDER = {"Tiles": tiles, "Flow": flow, "Chart": chart, "Note": note, "Checklist": checklist}
+# ---------- 計算欄（式は四則演算・かっこ・round/min/max だけ。eval は使わない） ----------
+
+TOKEN = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|([^\W\d]\w*)|([-+*/(),]))")
+FUNCS = {"round", "min", "max"}
+
+
+def tokens(expr, line):
+    out, pos, expr = [], 0, expr.rstrip()
+    while pos < len(expr):
+        m = TOKEN.match(expr, pos)
+        if not m or m.end() == pos:
+            raise ReportError(line, f"式に使えない文字がある: '{expr[pos:].strip()[:10]}'")
+        num, name, op = m.groups()
+        out.append(("n", float(num)) if num else ("v", name) if name else ("o", op))
+        pos = m.end()
+    return out
+
+
+def evaluate(expr, env, line):
+    """式を計算する（JavaScript 側も同じ文法）。知らない名前・文法の誤りは ReportError。"""
+    toks, k = tokens(expr, line), [0]
+
+    def peek():
+        return toks[k[0]] if k[0] < len(toks) else ("", "")
+
+    def take(v=None):
+        t = peek()
+        if v is not None and t[1] != v:
+            raise ReportError(line, f"式の文法が違う（'{v}' が要る）: {expr}")
+        k[0] += 1
+        return t
+
+    def primary():
+        t = take()
+        if t[0] == "n":
+            return t[1]
+        if t[0] == "v":
+            if peek()[1] == "(":
+                if t[1] not in FUNCS:
+                    raise ReportError(line, f"使えない関数: {t[1]}（round・min・max だけ）")
+                take("(")
+                args = [expr_()]
+                while peek()[1] == ",":
+                    take(",")
+                    args.append(expr_())
+                take(")")
+                if t[1] == "round":
+                    if len(args) > 2:
+                        raise ReportError(line, "round は round(値) か round(値, 桁)")
+                    d = int(args[1]) if len(args) == 2 else 0
+                    return round_half_up(args[0], d)
+                return (min if t[1] == "min" else max)(args)
+            if t[1] not in env:
+                raise ReportError(line, f"式に知らない名前がある: {t[1]}（前の行で決めた名前だけ使える）")
+            return env[t[1]]
+        if t[1] == "(":
+            v = expr_()
+            take(")")
+            return v
+        raise ReportError(line, f"式の文法が違う: {expr}")
+
+    def unary():
+        if peek()[1] == "-":
+            take()
+            return -unary()
+        return primary()
+
+    def term():
+        v = unary()
+        while peek()[1] in ("*", "/"):
+            op, r = take()[1], unary()
+            v = v * r if op == "*" else (v / r if r != 0 else float("nan"))
+        return v
+
+    def expr_():
+        v = term()
+        while peek()[1] in ("+", "-"):
+            op, r = take()[1], term()
+            v = v + r if op == "+" else v - r
+        return v
+
+    if not toks:
+        raise ReportError(line, "式が空")
+    v = expr_()
+    if k[0] != len(toks):
+        raise ReportError(line, f"式の文法が違う（余分なもの）: {expr}")
+    return v
+
+
+def round_half_up(v, d):
+    """書いた 10 進の値で四捨五入（.5 は 0 から遠い方へ。Decimal の ROUND_HALF_UP と同じ）。
+    1.005 → 1.01 のように、2 進の誤差で切り捨てにならない。JavaScript 側も同じ方法。"""
+    if not isfinite(v):
+        return v
+    q = Decimal(1).scaleb(-d)
+    return float(Decimal(repr(v)).quantize(q, rounding=ROUND_HALF_UP))
+
+
+def isfinite(v):
+    return v == v and v not in (float("inf"), float("-inf"))
+
+
+def calc(rows, attrs, start):
+    try:
+        digits = int(attrs.get("digits", "4"))
+    except ValueError:
+        raise ReportError(start, "Calc の digits は 0 以上の整数")
+    env, parts = {}, []
+    for i, line in rows:
+        m = re.match(r"^\s*([^\W\d]\w*)\s*=\s*(.+?)\s*$", line)
+        if not m:
+            raise ReportError(i, "Calc の行は「名前 = 数値」「名前 = 数値 [最小..最大]」「名前 = 式」")
+        name, rhs = m.groups()
+        if name in env or name in FUNCS:
+            raise ReportError(i, f"Calc の名前が重なっている・使えない: {name}")
+        rm = re.match(r"^(-?\d+(?:\.\d+)?)(?:\s*\[\s*(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?\s*\])?$", rhs)
+        lab = f'<span class="cl">{esc(name)}</span>'
+        if rm:
+            v = float(rm.group(1))
+            env[name] = v
+            if rm.group(2) is not None:
+                lo, hi = float(rm.group(2)), float(rm.group(3))
+                if not lo < hi or not lo <= v <= hi:
+                    raise ReportError(i, f"範囲は「最小 < 最大」で、値がその中にあること: {rhs}")
+                # 刻みの既定は、書いた値の小数の桁に合わせる（合わないとブラウザーが値を丸めてしまう）
+                places = max(len(x.split(".")[1]) if "." in x else 0 for x in rm.group(1, 2, 3))
+                step = rm.group(4) or ("1" if places == 0 else "0." + "0" * (places - 1) + "1")
+                ds, dv = Decimal(step), Decimal(rm.group(1)) - Decimal(rm.group(2))
+                if ds <= 0 or dv % ds != 0:
+                    raise ReportError(i, f"刻み {step} では値 {rm.group(1)} に止められない（最小 {rm.group(2)} から刻みの倍数にする）")
+                parts.append(f'<label class="ci">{lab}<input type="range" min="{rm.group(2)}" max="{rm.group(3)}" '
+                             f'step="{esc(step)}" value="{rm.group(1)}" data-name="{esc(name)}" data-line="{i}">'
+                             f'<output class="cv">{fmt_n(v, digits)}</output></label>')
+            else:
+                parts.append(f'<label class="ci">{lab}<input type="number" step="any" value="{rm.group(1)}" '
+                             f'data-name="{esc(name)}" data-line="{i}"></label>')
+        else:
+            v = evaluate(rhs, env, i)
+            env[name] = v
+            parts.append(f'<div class="co">{lab}<output data-name="{esc(name)}" data-expr="{esc(rhs)}">'
+                         f'{fmt_n(v, digits)}</output></div>')
+    if not parts:
+        raise ReportError(start, "Calc が空")
+    JS_USED.append("Calc")
+    cap = f'<div class="ct">{esc(attrs["title"])}</div>' if attrs.get("title") else ""
+    return f'<div class="calc" data-digits="{digits}">{cap}{"".join(parts)}</div>'
+
+
+def fmt_n(v, digits):
+    if not isfinite(v):
+        return "—"
+    s = f"{v:,.{digits}f}"
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
+def table(rows, attrs, start):
+    lines = [line for _, line in rows]
+    if len(lines) < 2 or not re.match(r"^\s*\|?\s*:?-{2,}", lines[1]):
+        raise ReportError(start, "Table の中には Markdown の表（見出しの行と区切りの行 |---|）を書く")
+    html_, used = table_html(lines, 0)
+    if used != len(lines):
+        raise ReportError(rows[used][0], "Table の中には表だけを書く")
+    flags = [f for f in ("sort", "filter") if f in attrs]
+    if not flags:
+        raise ReportError(start, "Table には sort か filter（または両方）を付ける")
+    JS_USED.append("Table")
+    return html_.replace('<div class="tw">', f'<div class="tw it" data-{" data-".join(flags)}>', 1)
+
+
+def table_html(lines, i):
+    """lines[i] から始まる Markdown の表を HTML にする。(HTML, 次の行の位置) を返す。"""
+    cells = lambda r: [c.strip() for c in r.strip().strip("|").split("|")]  # noqa: E731
+    head = cells(lines[i])
+    aligns = []
+    for c in cells(lines[i + 1]):
+        aligns.append("right" if c.endswith(":") and not c.startswith(":") else
+                      "center" if c.startswith(":") and c.endswith(":") else "")
+    al = lambda k: f' style="text-align:{aligns[k]}"' if k < len(aligns) and aligns[k] else ""  # noqa: E731
+    rows = []
+    i += 2
+    while i < len(lines) and lines[i].strip().startswith("|"):
+        r = cells(lines[i])
+        rows.append("<tr>" + "".join(f"<td{al(k)}>{inline(c)}</td>" for k, c in enumerate(r)) + "</tr>")
+        i += 1
+    return ('<div class="tw"><table><thead><tr>' +
+            "".join(f"<th{al(k)}>{inline(c)}</th>" for k, c in enumerate(head)) +
+            "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"), i
+
+
+RENDER = {"Tiles": tiles, "Flow": flow, "Chart": chart, "Note": note, "Checklist": checklist,
+          "Calc": calc, "Table": table}
 
 
 # ---------- Markdown ----------
@@ -238,7 +448,8 @@ def slug(text, used):
 
 
 def convert(src):
-    """原稿の文字列 → (題名, 本文の HTML, 目次の [(深さ, id, 見出し)])。"""
+    """原稿の文字列 → (題名, 本文の HTML, 目次の [(深さ, id, 見出し)], 動く部品を使ったか)。"""
+    JS_USED.clear()
     lines = src.replace("\r\n", "\n").split("\n")
     out, toc, used, title = [], [], set(), ""
     para, i = [], 0
@@ -271,6 +482,10 @@ def convert(src):
             bad = set(attrs) - COMPONENTS[name]
             if bad:
                 raise ReportError(no, f"{name} に知らない属性がある: {', '.join(sorted(bad))}")
+            for a, v in attrs.items():
+                if (a in FLAGS) != (v == "" and f'{a}="' not in m.group(2)):
+                    raise ReportError(no, f"{name} の {a} は" + ("値を書かない（例: <Table sort>）" if a in FLAGS
+                                                                else f'値を書く（例: {a}="…"）'))
             rows, i = [], i + 1
             while i < len(lines) and not CLOSE.match(lines[i]):
                 if OPEN.match(lines[i]):
@@ -308,22 +523,8 @@ def convert(src):
             continue
         if s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{2,}", lines[i + 1]):
             flush()
-            cells = lambda r: [c.strip() for c in r.strip().strip("|").split("|")]  # noqa: E731
-            head = cells(line)
-            aligns = []
-            for c in cells(lines[i + 1]):
-                aligns.append("right" if c.endswith(":") and not c.startswith(":") else
-                              "center" if c.startswith(":") and c.endswith(":") else "")
-            al = lambda k: f' style="text-align:{aligns[k]}"' if k < len(aligns) and aligns[k] else ""  # noqa: E731
-            rows = []
-            i += 2
-            while i < len(lines) and lines[i].strip().startswith("|"):
-                r = cells(lines[i])
-                rows.append("<tr>" + "".join(f"<td{al(k)}>{inline(c)}</td>" for k, c in enumerate(r)) + "</tr>")
-                i += 1
-            out.append('<div class="tw"><table><thead><tr>' +
-                       "".join(f"<th{al(k)}>{inline(c)}</th>" for k, c in enumerate(head)) +
-                       "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>")
+            t, i = table_html(lines, i)
+            out.append(t)
             continue
         lm = re.match(r"^(\s*)([-*]|\d+[.)])\s+(.*)$", line)
         if lm:
@@ -358,7 +559,7 @@ def convert(src):
             para.append(s)
         i += 1
     flush()
-    return title, "\n".join(out), toc
+    return title, "\n".join(out), toc, bool(JS_USED)
 
 
 def render_list(items, tag):
@@ -435,9 +636,83 @@ footer{color:var(--mut);font-size:.8em;margin-top:3em;border-top:1px solid var(-
 .tile,.note,pre,.fig{break-inside:avoid}a{color:inherit}}
 """
 CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+CSS_JS = """
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;background:var(--card);
+border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:1.2em 0}
+.calc .ct{grid-column:1/-1;font-weight:600}.ci,.co{display:flex;flex-direction:column;gap:2px}
+.cl{color:var(--mut);font-size:.85em}.ci input[type=number]{font:inherit;padding:4px 8px;border:1px solid var(--line);
+border-radius:6px;background:var(--bg);color:var(--fg);max-width:12em}.ci input[type=range]{max-width:16em}
+.cv{font-size:.9em}.co output{font-size:1.4em;font-weight:650}
+.it table th{cursor:pointer;user-select:none}.it th[data-dir=asc]::after{content:" ▲"}.it th[data-dir=desc]::after{content:" ▼"}
+.tfilter{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);
+color:var(--fg);margin:.6em 0 0;width:min(20em,100%)}
+.checklist.edit input{cursor:pointer}
+.export{position:sticky;bottom:12px;display:flex;justify-content:flex-end;gap:10px;align-items:center;margin-top:2em}
+.export button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);
+color:#fff;cursor:pointer}.export span{color:var(--mut);font-size:.85em}
+@media print{.export,.tfilter{display:none}}
+"""
+# 動く部品のためのスクリプト。CSP はこの中身のハッシュだけを許可する（原稿からはスクリプトを入れられない）
+JS = r"""
+(function(){
+"use strict";
+var NAME=/^[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*/u;
+function toks(s){var o=[],i=0,m;s=s.trim();while(i<s.length){var c=s[i];
+if(/\s/.test(c)){i++;continue}
+if((m=/^\d+(?:\.\d+)?/.exec(s.slice(i)))){o.push(["n",parseFloat(m[0])]);i+=m[0].length;continue}
+if((m=NAME.exec(s.slice(i)))){o.push(["v",m[0]]);i+=m[0].length;continue}
+if("+-*/(),".indexOf(c)>=0){o.push(["o",c]);i++;continue}throw new Error("bad")}return o}
+function calc(s,env){var t=toks(s),k=0;function pk(){return t[k]||["",""]}
+function tk(v){var x=pk();if(v!==undefined&&x[1]!==v)throw new Error("bad");k++;return x}
+function prim(){var x=tk();if(x[0]==="n")return x[1];
+if(x[0]==="v"){if(pk()[1]==="("){tk("(");var a=[ex()];while(pk()[1]===","){tk(",");a.push(ex())}tk(")");
+if(x[1]==="round"){var d=a.length>1?Math.trunc(a[1]):0;return rhu(a[0],d)}
+return x[1]==="min"?Math.min.apply(null,a):Math.max.apply(null,a)}
+if(!(x[1] in env))throw new Error("bad");return env[x[1]]}
+if(x[1]==="("){var v=ex();tk(")");return v}throw new Error("bad")}
+function un(){if(pk()[1]==="-"){tk();return -un()}return prim()}
+function te(){var v=un();while(pk()[1]==="*"||pk()[1]==="/"){var o=tk()[1],r=un();v=o==="*"?v*r:(r!==0?v/r:NaN)}return v}
+function ex(){var v=te();while(pk()[1]==="+"||pk()[1]==="-"){var o=tk()[1],r=te();v=o==="+"?v+r:v-r}return v}
+var v=ex();if(k!==t.length)throw new Error("bad");return v}
+function rhu(v,d){if(!isFinite(v))return v;var s=v<0?-1:1,a=Math.abs(v),t=String(a);
+if(t.indexOf("e")<0){var r=Number(Math.round(Number(t+"e"+d))+"e"+(-d));return s*r}
+var p=Math.pow(10,d);return s*Math.round(a*p)/p}
+function fmt(v,d){if(!isFinite(v))return "\u2014";return v.toLocaleString("en-US",{maximumFractionDigits:d})}
+document.querySelectorAll(".calc").forEach(function(box){var d=+box.dataset.digits;
+function run(){var env=Object.create(null);box.querySelectorAll("input,output[data-expr]").forEach(function(el){
+if(el.tagName==="INPUT"){var x=parseFloat(el.value);env[el.dataset.name]=isNaN(x)?NaN:x;
+var cv=el.parentNode.querySelector(".cv");if(cv)cv.textContent=fmt(env[el.dataset.name],d)}
+else{var r;try{r=calc(el.dataset.expr,env)}catch(e){r=NaN}env[el.dataset.name]=r;el.textContent=fmt(r,d)}})}
+box.addEventListener("input",function(){run();dirty()});run()});
+document.querySelectorAll(".it").forEach(function(w){var tb=w.querySelector("tbody"),rows=[].slice.call(tb.rows);
+if(w.hasAttribute("data-filter")){var f=document.createElement("input");f.type="search";f.className="tfilter";
+f.placeholder="\u7d5e\u308a\u8fbc\u3080\uff08\u542b\u3080\u6587\u5b57\uff09";w.parentNode.insertBefore(f,w);
+f.addEventListener("input",function(){var q=f.value.trim().toLowerCase();rows.forEach(function(r){
+r.hidden=q!==""&&r.textContent.toLowerCase().indexOf(q)<0})})}
+if(w.hasAttribute("data-sort")){w.querySelectorAll("th").forEach(function(th,c){th.addEventListener("click",function(){
+var dir=th.dataset.dir==="asc"?"desc":"asc";w.querySelectorAll("th").forEach(function(h){delete h.dataset.dir});th.dataset.dir=dir;
+function key(r){var s=(r.cells[c]||{textContent:""}).textContent.trim(),n=parseFloat(s.replace(/[,\s]/g,""));
+return /^-?[\d,.\s]+%?$/.test(s)&&!isNaN(n)?[0,n]:[1,s]}
+rows.slice().sort(function(a,b){var x=key(a),y=key(b),r=x[0]-y[0]||(x[0]?x[1].localeCompare(y[1],"ja"):x[1]-y[1]);
+return dir==="asc"?r:-r}).forEach(function(r){tb.appendChild(r)})})})}});
+document.querySelectorAll(".checklist.edit input").forEach(function(c){c.addEventListener("change",function(){
+c.closest("li").classList.toggle("done",c.checked);dirty()})});
+var note=document.querySelector(".export span");function dirty(){if(note)note.textContent="\u5909\u66f4\u3042\u308a\uff08\u307e\u3060\u539f\u7a3f\u306b\u623b\u3057\u3066\u3044\u306a\u3044\uff09"}
+var btn=document.getElementById("export");if(btn)btn.addEventListener("click",function(){
+var src=document.getElementById("memops-src").value.split("\n");
+document.querySelectorAll(".checklist.edit input[data-line]").forEach(function(c){var i=+c.dataset.line-1;
+src[i]=src[i].replace(/\[[ xX]\]/,c.checked?"[x]":"[ ]")});
+document.querySelectorAll(".calc input[data-line]").forEach(function(el){var i=+el.dataset.line-1,x=parseFloat(el.value);
+if(!isNaN(x))src[i]=src[i].replace(/=\s*-?\d+(?:\.\d+)?/,"= "+String(x))});
+var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([src.join("\n")],{type:"text/markdown"}));
+a.download=btn.dataset.name;document.body.appendChild(a);a.click();a.remove();
+if(note)note.textContent="\u66f8\u304d\u51fa\u3057\u305f\u3002\u539f\u7a3f\u3068\u7f6e\u304d\u63db\u3048\u3066\u5909\u63db\u3057\u76f4\u3059"});
+document.documentElement.dataset.memopsJs="ready";
+})();
+"""
 
 
-def page(title, body, toc, source_name):
+def page(title, body, toc, source_name, js=False, src=""):
     nav = ""
     if len(toc) >= 2:
         nav = '<nav class="toc"><strong>目次</strong><ul>' + "".join(
@@ -447,31 +722,39 @@ def page(title, body, toc, source_name):
         body = body[:end] + "\n" + nav + body[end:]
     elif nav:
         body = nav + body
+    csp, tail, script = CSP, "", ""
+    if js:
+        digest = base64.b64encode(hashlib.sha256(JS.encode("utf-8")).digest()).decode()
+        csp = CSP.replace("default-src 'none';", f"default-src 'none'; script-src 'sha256-{digest}';")
+        tail = (f'<div class="export"><span>画面で変えたチェック・入力値は、書き出すまで原稿に戻らない</span>'
+                f'<button id="export" type="button" data-name="{esc(source_name)}">原稿を書き出す</button></div>\n'
+                f'<textarea id="memops-src" hidden>{esc(src)}</textarea>\n')
+        script = f"<script>{JS}</script>\n"
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="{CSP}">
+<meta http-equiv="Content-Security-Policy" content="{csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="generator" content="memops render_report">
 <title>{esc(title or source_name)}</title>
-<style>{CSS}</style>
+<style>{CSS}{CSS_JS if js else ""}</style>
 </head>
 <body>
 <main>
 {body}
-<footer>原稿: {esc(source_name)}（この HTML は memops の render_report.py が作った。直すときは原稿を直して作り直す）</footer>
+{tail}<footer>原稿: {esc(source_name)}（この HTML は memops の render_report.py が作った。直すときは原稿を直して作り直す）</footer>
 </main>
-</body>
+{script}</body>
 </html>
 """
 
 
 def render_file(src_path):
     text = Path(src_path).read_text(encoding="utf-8")
-    title, body, toc = convert(text)
-    return page(title, body, toc, Path(src_path).name)
+    title, body, toc, js = convert(text)
+    return page(title, body, toc, Path(src_path).name, js, text.replace("\r\n", "\n"))
 
 
 def main():

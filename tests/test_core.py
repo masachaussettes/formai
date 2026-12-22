@@ -382,6 +382,64 @@ W1, 3
                            capture_output=True, text=True, encoding="utf-8")
         assert r.returncode == 1 and msg in r.stderr, (text, r.stderr)
         assert not (p / "bad.html").exists()
+    # B: 動く部品。スクリプトは CSP のハッシュと一致し、原稿の写しはエスケープされる
+    src2 = p / "b.md"
+    src2.write_text("""# 動く
+<Calc digits="2">
+単価 = 1200.5
+数量 = 3 [1..100]
+合計 = round(単価 * 数量 * 1.1, 1)
+ゼロ = 合計 / 0
+半分 = round(2.5) + round(-2.5) * 10
+誤差 = round(1.005, 2) * 1000
+</Calc>
+
+<Table sort filter>
+| 名前 | 件数 |
+|---|--:|
+| a</textarea><script>x()</script> | 1 |
+</Table>
+
+<Checklist edit>
+[ ] 確認
+</Checklist>
+""", encoding="utf-8")
+    run("render_report.py", p, "", str(src2))
+    h2 = (p / "b.html").read_text(encoding="utf-8")
+    import base64
+    import hashlib
+    import re as _re
+    body = _re.search(r"<script>(.*?)</script>", h2, _re.S).group(1)
+    digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()
+    assert f"script-src 'sha256-{digest}'" in h2 and h2.count("<script>") == 1
+    assert "connect-src" not in h2 and "default-src 'none'" in h2  # 通信は default-src で禁じたまま
+    assert "a&lt;/textarea&gt;&lt;script&gt;x()&lt;/script&gt;" in h2  # 原稿の写しも本文もエスケープ
+    assert ">3,961.7</output>" in h2 and ">—</output>" in h2  # 初期値は Python で計算
+    assert ">-27</output>" in h2  # .5 は 0 から遠い方へ（3 + -3*10）
+    assert ">1,010</output>" in h2  # 1.005 は 2 進では 1.00499… だが、書いた値で四捨五入して 1.01
+    assert 'type="range" min="1" max="100" step="1" value="3"' in h2 and 'data-line="4"' in h2
+    assert 'class="tw it" data-sort data-filter' in h2 and 'id="export"' in h2 and 'data-name="b.md"' in h2
+    assert '<input type="checkbox" data-line="18"' in h2
+    bad2 = {
+        "<Calc>\nx = y + 1\n</Calc>\n": "2: 式に知らない名前",
+        "<Calc>\na = 1\nb = a +\n</Calc>\n": "3: 式の文法が違う",
+        "<Calc>\na = 1\nb = pow(a, 2)\n</Calc>\n": "3: 使えない関数",
+        "<Calc>\na = 5 [10..1]\n</Calc>\n": "2: 範囲は",
+        "<Calc>\na = 1\na = 2\n</Calc>\n": "3: Calc の名前が重なっている",
+        "<Calc>\na = 3 [0..10 2]\n</Calc>\n": "2: 刻み 2 では値 3 に止められない",
+        "<Calc>\na = 1; alert(1)\n</Calc>\n": "2: 式に使えない文字",
+        "<Table>\n| a |\n|---|\n</Table>\n": "1: Table には sort か filter",
+        "<Table sort>\nただの文\n</Table>\n": "1: Table の中には Markdown の表",
+        '<Table sort="1">\n| a |\n|---|\n</Table>\n': "1: Table の sort は値を書かない",
+        "<Chart type>\nm, v\na, 1\n</Chart>\n": "1: Chart の type は値を書く",
+    }
+    for text, msg in bad2.items():
+        f = p / "bad.md"
+        f.write_text(text, encoding="utf-8")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, str(CORE / "render_report.py"), str(f)], env=env,
+                           capture_output=True, text=True, encoding="utf-8")
+        assert r.returncode == 1 and msg in r.stderr, (text, r.stderr)
     # --check は書き出さない。-o で出力先を選べる
     (p / "r.html").unlink()
     assert "OK" in run("render_report.py", p, "", "--check", str(src)) and not (p / "r.html").exists()
