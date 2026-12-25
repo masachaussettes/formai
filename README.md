@@ -127,7 +127,7 @@ Then:
 | Turning the thread into a report (a `.md` draft rendered to a standalone HTML with components) | `/report-and-ship` | Manual |
 | Bringing in the global auto-memory | `/memory-migrate` | Manual |
 
-Reports are written as a Markdown draft with component tags (`<Tiles>` number tiles, `<Flow>` flow diagram, `<Chart type="bar|line">` chart, `<Note>` callout, `<Checklist>`) and rendered by `core/render_report.py` into a standalone HTML. The HTML has no JavaScript and blocks network access and external loads (CSP). The syntax is described at the top of `core/render_report.py`.
+Reports are written as a Markdown draft with component tags (`<Tiles>` number tiles, `<Flow>` flow diagram, `<Chart type="bar|line">` chart, `<Note>` callout, `<Checklist>`) and rendered by `core/render_report.py` into a standalone HTML. Interactive parts are available too (`<Calc>` calculator, `<Table sort filter>`, `<Checklist edit>`); changes go back to the draft with "export draft" as a `.md`. Network access and external loads are blocked (CSP). Without interactive parts the HTML has no JavaScript; with them, only memops' own fixed script runs. The syntax is described at the top of `core/render_report.py`.
 
 The D/A/E/R gates: D = spec drafted, A = spec approved (only on the user's explicit answer), E = execution complete, R = result reviewed (only after a human checked).
 

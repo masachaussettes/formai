@@ -127,7 +127,7 @@ Claude Code で `/memops-init` を実行する（Claude Code を使わないな�
 | やり取りを報告書にする（原稿 .md を部品付きの単体の HTML に変換） | `/report-and-ship` | 手動 |
 | グローバルの自動メモリーを持ち込む | `/memory-migrate` | 手動 |
 
-報告書は、Markdown の原稿に部品のタグ（`<Tiles>` 数値のタイル・`<Flow>` 流れ図・`<Chart type="bar|line">` グラフ・`<Note>` 囲み・`<Checklist>`）を書き、`core/render_report.py` で単体の HTML にする。HTML は JavaScript を含まず、外部への通信と外部の読み込みを禁じる（CSP）。書き方は `core/render_report.py` の冒頭にある。
+報告書は、Markdown の原稿に部品のタグ（`<Tiles>` 数値のタイル・`<Flow>` 流れ図・`<Chart type="bar|line">` グラフ・`<Note>` 囲み・`<Checklist>`）を書き、`core/render_report.py` で単体の HTML にする。画面で操作できる部品（`<Calc>` 計算欄・`<Table sort filter>` 並べ替えと絞り込み・`<Checklist edit>`）もあり、変えた内容は「原稿を書き出す」で `.md` に戻せる。外部への通信と外部の読み込みは禁じる（CSP）。動く部品を使わなければ JavaScript を含まず、使うときも memops の決まったスクリプトだけが動く。書き方は `core/render_report.py` の冒頭にある。
 
 関門 D/A/E/R: D = spec の下書きができた、A = spec の承認（ユーザーの明示の回答があるときだけ）、E = 実行して受入条件を満たした、R = 結果を確かめた（人が確かめた後だけ）。
 
